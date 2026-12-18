@@ -9,7 +9,7 @@
 
   var HZ = 60;
   var DT = 1 / HZ;
-  var VERSION = 'proto-0.1';
+  var VERSION = 'proto-0.2';
 
   // Every gameplay value lives here and can be overridden by config.json (remote config)
   // and, on the tuning link, by the slider panel. Keys follow Game Design's tuning table (rev 4).

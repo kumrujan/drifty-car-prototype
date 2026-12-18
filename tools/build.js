@@ -17,8 +17,8 @@ function page(o) {
 function write(f, s) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); }
 
 const dist = path.join(root, 'docs'); // GitHub Pages serves main /docs
-write(path.join(dist, 'a/index.html'), page({ appTitle: 'Drifty A', title: 'Drifty Car · A (60 s)', icon: '../icon-a.png', boot: { variant: 'a', base: '../' } }));
-write(path.join(dist, 'b/index.html'), page({ appTitle: 'Drifty B', title: 'Drifty Car · B (endless)', icon: '../icon-b.png', boot: { variant: 'b', base: '../' } }));
+write(path.join(dist, 'a/index.html'), page({ appTitle: 'Time Attack', title: 'Drifty Car · A · Time Attack', icon: '../icon-a.png', boot: { variant: 'a', base: '../' } }));
+write(path.join(dist, 'b/index.html'), page({ appTitle: 'Endless Drift', title: 'Drifty Car · B · Endless Drift', icon: '../icon-b.png', boot: { variant: 'b', base: '../' } }));
 write(path.join(dist, 'tune/index.html'), page({ appTitle: 'Drifty Tune', title: 'Drifty Car · tuning', icon: '../icon-t.png', boot: { variant: 'tune', base: '../' } }));
 fs.copyFileSync(path.join(root, 'config.json'), path.join(dist, 'config.json'));
 write(path.join(dist, '.nojekyll'), '');
@@ -33,10 +33,10 @@ a.b{display:block;background:#fff;border:2px solid #1b1b1b;box-shadow:4px 4px 0 
 a.b strong{font-size:20px}a.b span{display:block;color:#555;font-size:14px;margin-top:3px}
 .note{font-size:13px;color:#555}</style></head><body><main>
 <h1>Drifty Car</h1><p>Throwaway A/B prototype. Placeholder art. Not the real game.</p>
-<a class="b" href="a/"><strong>A — 60 seconds</strong><span>Drive as far as you can in 60 s. Fixed top speed.</span></a>
-<a class="b" href="b/"><strong>B — Endless</strong><span>No clock. The top speed keeps rising.</span></a>
+<a class="b" href="a/"><strong>A · Time Attack</strong><span>60 seconds. Drive as far as you can before the clock runs out. Fixed top speed.</span></a>
+<a class="b" href="b/"><strong>B · Endless Drift</strong><span>No clock. The run lasts until you crash, and the top speed keeps rising.</span></a>
 <a class="b" href="tune/"><strong>Tuning</strong><span>For Can and Game Design: slider panel, switch A/B. Not for fresh testers.</span></a>
-<p class="note">On iPhone: open A or B in Safari, tap Share → Add to Home Screen, then start it from the Home Screen icon (full screen, no Safari bars). Hold to turn; each new touch turns the other way, starting right. Touching the wall ends the run.</p>
+<p class="note">On iPhone: open Time Attack or Endless Drift in Safari, tap Share → Add to Home Screen, then start it from the Home Screen icon (full screen, no Safari bars). Hold to turn; each new touch turns the other way, starting right. Touching the wall ends the run.</p>
 <p class="note">${require('../src/sim.js').VERSION}</p>
 </main></body></html>`);
 for (const f of ['icon.png', 'icon-a.png', 'icon-b.png', 'icon-t.png']) if (!fs.existsSync(path.join(dist, f))) throw new Error('missing ' + f);
