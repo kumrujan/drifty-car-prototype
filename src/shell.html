@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="{{APPTITLE}}">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#e4ddcd">
+{{ICON}}
+<title>{{TITLE}}</title>
+<meta name="claude:search" content="A throwaway one-touch top-down drift game prototype. You hold the screen to turn a small red car inside an oval arena and must not touch the wall; each new touch turns the other way. Placeholder paper-and-ink art, a distance counter, skid marks and an A/B switch between a 60-second mode and an endless mode. A Flappy Bird style arcade drift test build.">
+<style>
+html, body { margin: 0; padding: 0; height: 100%; background: #e4ddcd; overflow: hidden; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%; }
+body { position: fixed; inset: 0; touch-action: none; }
+#safe { position: fixed; top: 0; left: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none; }
+canvas { display: block; touch-action: none; -webkit-touch-callout: none; }
+#overlay { position: fixed; inset: 0; background: rgba(243,238,227,0.55); display: flex; align-items: flex-end; justify-content: center; z-index: 5; }
+#overlay[hidden] { display: none; }
+.panel { background: #fff; border: 2px solid #1b1b1b; border-bottom: 0; border-radius: 16px 16px 0 0; width: 100%; max-width: 520px; max-height: 84vh;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box;
+  font: 14px -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1b1b1b; }
+.panel h2 { margin: 2px 0 10px; font-size: 18px; } .panel h2 small { font-weight: 500; font-size: 12px; color: #777; margin-left: 6px; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid #eee; align-items: center; }
+.row label { font: 12px ui-monospace, Menlo, monospace; } .row .val { font: 700 13px ui-monospace, Menlo, monospace; }
+.row input[type=range] { grid-column: 1 / 3; width: 100%; margin: 6px 0 2px; }
+.row select { font-size: 16px; }
+.bar { display: flex; gap: 8px; position: sticky; bottom: calc(-14px - env(safe-area-inset-bottom)); background: #fff; padding: 10px 0 2px; }
+button { flex: 1; font: 700 14px -apple-system, "Helvetica Neue", Arial, sans-serif; padding: 12px 6px; border: 2px solid #1b1b1b; border-radius: 10px; background: #fff; color: #1b1b1b; }
+button.primary { background: #e2382b; color: #fff; }
+pre { white-space: pre-wrap; font: 12px ui-monospace, Menlo, monospace; background: #f6f3ec; padding: 10px; border-radius: 8px; -webkit-user-select: text; user-select: text; }
+input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box; border: 2px solid #1b1b1b; border-radius: 10px; -webkit-user-select: text; user-select: text; }
+</style>
+</head>
+<body>
+<div id="safe"></div>
+<canvas id="game"></canvas>
+<div id="overlay" hidden></div>
+<script>window.DRIFTY = {{BOOT}};</script>
+<script>
+{{SIM}}
+</script>
+<script>
+{{GAME}}
+</script>
+</body>
+</html>
