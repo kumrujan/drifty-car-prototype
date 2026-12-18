@@ -55,7 +55,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
 
   var HZ = 60;
   var DT = 1 / HZ;
-  var VERSION = 'proto-0.1';
+  var VERSION = 'proto-0.2';
 
   // Every gameplay value lives here and can be overridden by config.json (remote config)
   // and, on the tuning link, by the slider panel. Keys follow Game Design's tuning table (rev 4).
@@ -770,7 +770,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
       text('Best ' + Math.floor(best.dist) + ' m', W / 2, mid + 32, 15, C.ink, 'center', 700);
     }
     // left: variant tag; right: clock (A) or speed (B)
-    text(mode === 'timed60' ? 'A · 60 s' : 'B · Endless', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
+    text(mode === 'timed60' ? 'A · Time Attack' : 'B · Endless Drift', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
     if (mode === 'timed60') {
       var left = Math.max(0, cfg['run.duration'] - (r ? r.tick / Sim.HZ : 0));
       var col = left <= 10 && state === 'run' ? C.bad : C.ink;
@@ -821,7 +821,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     var bw = 120, gap = 10, n = 0, items = [];
     items.push(['My runs', openSummary]);
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
-    if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Switch to B' : 'Switch to A', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
+    if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     var total = items.length * bw + (items.length - 1) * gap;
     if (total > W - 24) { bw = (W - 24 - (items.length - 1) * gap) / items.length; total = W - 24; }
@@ -924,7 +924,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     var modeRow = el('div', { class: 'row' });
     modeRow.appendChild(el('label', null, 'run.end_mode'));
     var sel = el('select');
-    ['timed60', 'endless'].forEach(function (m) { var o = el('option', { value: m }, m === 'timed60' ? 'timed60 (A)' : 'endless (B)'); if (cfg['run.end_mode'] === m) o.selected = true; sel.appendChild(o); });
+    ['timed60', 'endless'].forEach(function (m) { var o = el('option', { value: m }, m === 'timed60' ? 'timed60 · A Time Attack' : 'endless · B Endless Drift'); if (cfg['run.end_mode'] === m) o.selected = true; sel.appendChild(o); });
     sel.onchange = function () { tuneOverrides['run.end_mode'] = sel.value; LS.setJSON('drifty.tune', tuneOverrides); };
     modeRow.appendChild(sel); box.appendChild(modeRow);
     Sim.TUNING.forEach(function (t) {
@@ -976,7 +976,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
   function summaryText(name) {
     var logs = LS.getJSON(LOG_KEY, []);
     var out = ['Drifty Car prototype — tester summary', 'Tester: ' + (name || '?') + ' · ' + new Date().toLocaleString(), 'Build: ' + Sim.VERSION + ' · link: ' + VARIANT, ''];
-    [['timed60', 'A (60 s)'], ['endless', 'B (endless)']].forEach(function (p) {
+    [['timed60', 'A · Time Attack (60 s)'], ['endless', 'B · Endless Drift']].forEach(function (p) {
       var s = statsFor(logs, p[0]);
       if (!s) { out.push(p[1] + ': not played'); return; }
       out.push(p[1] + ': ' + s.runs + ' runs');
