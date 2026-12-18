@@ -1,0 +1,30 @@
+{
+  "note": "Remote config for the Drifty Car A/B prototype. Every gameplay value is here. Testers' phones load this on start, so a change here reaches everyone without a new build. Keys and start values follow Game Design rev 4, tuning table v0.",
+  "values": {
+    "run.end_mode": "endless",
+    "run.duration": 60,
+    "run.start_touch_steers": 0,
+    "arena.classic.width": 50,
+    "arena.classic.height": 96,
+    "start.y_frac": 0.70,
+    "speed.cap": 24,
+    "speed.cap_start": 20,
+    "speed.cap_rise": 0.25,
+    "speed.cap_ceiling": 40,
+    "speed.start": 14,
+    "speed.accel_straight": 6,
+    "speed.scrub_drift": 9,
+    "speed.min": 10,
+    "drift.full_scrub_angle": 35,
+    "car.turn_rate_max": 150,
+    "car.steer_buildup": 0.12,
+    "car.grip_while_held": 0.22,
+    "car.grip_recovery": 0.30,
+    "car.length": 4.0,
+    "car.width": 2.0,
+    "car.hitbox_scale": 0.85,
+    "nearmiss.gap": 1.0,
+    "nearmiss.min_time": 0.3,
+    "skid.min_angle": 5
+  }
+}
