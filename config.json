@@ -11,7 +11,7 @@
     "speed.cap_start": 20,
     "speed.cap_rise": 0.25,
     "speed.cap_ceiling": 40,
-    "speed.start": 14,
+    "speed.start": 20,
     "speed.accel_straight": 6,
     "speed.scrub_drift": 9,
     "speed.min": 10,
