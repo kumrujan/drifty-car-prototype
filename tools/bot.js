@@ -33,18 +33,19 @@ const N = +(process.argv[2] || 20);
 for (const mode of ['timed60', 'endless']) {
   const cfg = { 'run.end_mode': mode };
   const dists = [], secs = [];
-  let finished = 0, replayOK = 0;
+  let finished = 0, replayOK = 0, capped = 0;
   for (let s = 1; s <= N; s++) {
     const r = botRun(cfg, s, { horizon: 40 + (s % 5) * 10 });
     dists.push(r.distance); secs.push(r.tick / 60);
     if (r.endReason === 'finished') finished++;
-    const re = Sim.replay(cfg, r.seed, r.inputs);
+    const re = Sim.replay(cfg, r.seed, r.inputs, r.over ? undefined : r.tick);
+    if (!r.over) capped++;
     if (re.tick === r.tick && re.distance === r.distance && re.endReason === r.endReason) replayOK++;
   }
   dists.sort((a, b) => a - b); secs.sort((a, b) => a - b);
   const med = a => a[Math.floor(a.length / 2)];
   console.log(`${mode}: bot runs=${N} median=${med(dists).toFixed(0)} m / ${med(secs).toFixed(1)} s, ` +
-    `best=${dists[dists.length - 1].toFixed(0)} m, finished=${finished}, replay identical=${replayOK}/${N}`);
+    `best=${dists[dists.length - 1].toFixed(0)} m, finished=${finished}, replay identical=${replayOK}/${N}, survived the 10-min cap=${capped}`);
 }
 
 // A "no input" run: how long does a player survive doing nothing?

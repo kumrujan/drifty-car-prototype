@@ -24,7 +24,7 @@
     'speed.cap_start': 20,              // m/s, variant B
     'speed.cap_rise': 0.25,             // m/s per s, variant B
     'speed.cap_ceiling': 40,            // m/s, variant B
-    'speed.start': 14,                  // m/s
+    'speed.start': 20,                  // m/s (14 in 02's table v0; raised after Can's feel note 19 Dec)
     'speed.accel_straight': 6,          // m/s^2 while not sliding
     'speed.scrub_drift': 9,             // m/s^2 at full slide
     'speed.min': 10,                    // m/s, the car never stalls
