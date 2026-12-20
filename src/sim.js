@@ -9,7 +9,8 @@
 
   var HZ = 60;
   var DT = 1 / HZ;
-  var VERSION = 'proto-0.2';
+  var VERSION = 'proto-0.3';
+  var SIM_VERSION = 'sim-proto-0.3'; // bumped on any change that can change a replay
 
   // Every gameplay value lives here and can be overridden by config.json (remote config)
   // and, on the tuning link, by the slider panel. Keys follow Game Design's tuning table (rev 4).
@@ -23,7 +24,7 @@
     'speed.cap': 24,                    // m/s, variant A (fixed)
     'speed.cap_start': 20,              // m/s, variant B
     'speed.cap_rise': 0.25,             // m/s per s, variant B
-    'speed.cap_ceiling': 40,            // m/s, variant B
+    'speed.cap_ceiling': null,          // m/s, variant B; null (or 0) = no ceiling (02, 19 Dec)
     'speed.start': 20,                  // m/s (14 in 02's table v0; raised after Can's feel note 19 Dec)
     'speed.accel_straight': 6,          // m/s^2 while not sliding
     'speed.scrub_drift': 9,             // m/s^2 at full slide
@@ -33,6 +34,8 @@
     'car.steer_buildup': 0.12,          // s from 0 to full turn (and back on release)
     'car.grip_while_held': 0.22,        // s, slide lag while touching: higher = longer, wider slide
     'car.grip_recovery': 0.30,          // s for grip to come back after release (~95%)
+    'car.max_hold': 0,                  // s a single touch can keep steering; after it the steering fades out. 0 = off
+    'speed.min_rise': 0,                // m/s per s the minimum speed rises (Endless only). 0 = off
     'car.length': 4.0,                  // m (true scale)
     'car.width': 2.0,                   // m
     'car.hitbox_scale': 0.85,           // capsule smaller than the sprite = forgiving
@@ -47,7 +50,7 @@
     ['speed.cap', 16, 34, 0.5],
     ['speed.cap_start', 12, 28, 0.5],
     ['speed.cap_rise', 0, 1, 0.01],
-    ['speed.cap_ceiling', 24, 56, 0.5],
+    ['speed.cap_ceiling', 0, 80, 0.5],   // 0 = no ceiling
     ['speed.start', 6, 22, 0.5],
     ['speed.accel_straight', 1, 14, 0.1],
     ['speed.scrub_drift', 0, 20, 0.1],
@@ -58,6 +61,8 @@
     ['car.grip_while_held', 0.02, 0.8, 0.01],
     ['car.grip_recovery', 0.05, 1.2, 0.01],
     ['car.hitbox_scale', 0.6, 1.0, 0.01],
+    ['car.max_hold', 0, 4, 0.05],
+    ['speed.min_rise', 0, 1, 0.01],
     ['arena.classic.width', 30, 70, 1],
     ['arena.classic.height', 60, 120, 1],
     ['start.y_frac', 0, 0.9, 0.01],
@@ -158,6 +163,7 @@
       speed: cfg['speed.start'],
       cap: timed ? cfg['speed.cap'] : cfg['speed.cap_start'],
       steer: 0,
+      holdTicks: 0,
       rawHeld: false,
       ignoreTouch: !cfg['run.start_touch_steers'],  // the start touch doesn't steer unless configured
       curDir: 0,
@@ -207,12 +213,16 @@
       r.inputs.push([r.tick, heldIn ? 1 : 0]);
       r.rawHeld = heldIn;
       if (heldIn) {
+        r.holdTicks = 0;
         if (!r.ignoreTouch) { r.curDir = r.nextDir; r.nextDir = -r.nextDir; r.turns++; }
       } else {
         r.ignoreTouch = false;
       }
     }
     var held = heldIn && !r.ignoreTouch;
+    if (held) r.holdTicks++;
+    // Optional hold limit: a touch held longer than car.max_hold stops steering (no endless donuts).
+    if (held && c['car.max_hold'] > 0 && r.holdTicks > Math.round(c['car.max_hold'] * HZ)) held = false;
 
     // Steering builds up and releases linearly.
     var target = held ? r.curDir : 0;
@@ -229,10 +239,16 @@
 
     // Earned speed: straights accelerate, sliding scrubs speed.
     var t = r.tick * DT;
-    if (r.mode === 'endless') r.cap = Math.min(c['speed.cap_ceiling'], c['speed.cap_start'] + c['speed.cap_rise'] * t);
+    if (r.mode === 'endless') {
+      var ceil = c['speed.cap_ceiling'];
+      r.cap = c['speed.cap_start'] + c['speed.cap_rise'] * t;
+      if (ceil != null && ceil > 0) r.cap = Math.min(ceil, r.cap);
+    }
     var sf = Math.min(1, Math.abs(r.slip) / (Math.max(1, c['drift.full_scrub_angle']) * Math.PI / 180));
     r.speed += (c['speed.accel_straight'] * (1 - sf) - c['speed.scrub_drift'] * sf) * DT;
-    r.speed = Math.min(r.cap, Math.max(c['speed.min'], r.speed));
+    var vmin = c['speed.min'];
+    if (r.mode === 'endless' && c['speed.min_rise'] > 0) vmin = Math.min(r.cap, vmin + c['speed.min_rise'] * t);
+    r.speed = Math.min(r.cap, Math.max(vmin, r.speed));
 
     // Move along the direction of travel.
     r.x += Math.sin(r.velAngle) * r.speed * DT;
@@ -302,7 +318,7 @@
   }
 
   var Sim = {
-    HZ: HZ, DT: DT, VERSION: VERSION,
+    HZ: HZ, DT: DT, VERSION: VERSION, SIM_VERSION: SIM_VERSION,
     DEFAULTS: DEFAULTS, TUNING: TUNING, REPLAY_CRITICAL: REPLAY_CRITICAL,
     mergeConfig: mergeConfig, configHash: configHash, rng: rng,
     createRun: createRun, step: step, ignoreNextTouch: ignoreNextTouch,

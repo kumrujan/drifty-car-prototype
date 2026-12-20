@@ -4,6 +4,7 @@
 // survives longer. It's a rough difficulty yardstick (e.g. for Daily arena checks), not a good player.
 'use strict';
 const Sim = require('../src/sim.js');
+const BASE = require('../config.json').values; // test the live remote config, not the code defaults
 
 function survive(run, held, horizon) {
   const r = Sim.cloneRun(run);
@@ -29,9 +30,9 @@ function botRun(cfg, seed, opts) {
   return run;
 }
 
-const N = +(process.argv[2] || 20);
+const N = +(process.argv[2] || 24);
 for (const mode of ['timed60', 'endless']) {
-  const cfg = { 'run.end_mode': mode };
+  const cfg = Object.assign({}, BASE, { 'run.end_mode': mode });
   const dists = [], secs = [];
   let finished = 0, replayOK = 0, capped = 0;
   for (let s = 1; s <= N; s++) {
@@ -50,8 +51,16 @@ for (const mode of ['timed60', 'endless']) {
 
 // A "no input" run: how long does a player survive doing nothing?
 for (const mode of ['timed60', 'endless']) {
-  const r = Sim.createRun({ 'run.end_mode': mode }, 1);
+  const r = Sim.createRun(Object.assign({}, BASE, { 'run.end_mode': mode }), 1);
   Sim.step(r, true);
   while (!r.over) Sim.step(r, false);
   console.log(`${mode}: no input -> ${r.endReason} after ${(r.tick / 60).toFixed(2)} s, ${r.distance.toFixed(1)} m`);
+}
+// Exploit check: start, then touch once and never let go ("endless donut").
+for (const mode of ['timed60', 'endless']) {
+  const r = Sim.createRun(Object.assign({}, BASE, { 'run.end_mode': mode }), 1);
+  Sim.step(r, true);
+  while (!r.over && r.tick < 30) Sim.step(r, false);
+  while (!r.over && r.tick < 60 * 60 * 10) Sim.step(r, true);
+  console.log(`${mode}: hold forever -> ${r.endReason || 'STILL ALIVE (exploit!)'} after ${(r.tick / 60).toFixed(1)} s`);
 }

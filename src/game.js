@@ -567,9 +567,10 @@
     Sim.TUNING.forEach(function (t) {
       var key = t[0], row = el('div', { class: 'row' });
       var lab = el('label', null, key + (key in tuneOverrides ? ' •' : ''));
-      var val = el('span', { class: 'val' }, String(cfg[key]));
-      var inp = el('input', { type: 'range', min: t[1], max: t[2], step: t[3], value: cfg[key] });
-      inp.oninput = function () { var v = +inp.value; val.textContent = String(v); tuneOverrides[key] = v; LS.setJSON('drifty.tune', tuneOverrides); lab.textContent = key + ' •'; };
+      var show = function (v) { return key === 'speed.cap_ceiling' && !(v > 0) ? 'none' : String(v); };
+      var val = el('span', { class: 'val' }, show(cfg[key]));
+      var inp = el('input', { type: 'range', min: t[1], max: t[2], step: t[3], value: cfg[key] == null ? 0 : cfg[key] });
+      inp.oninput = function () { var v = +inp.value; val.textContent = show(v); tuneOverrides[key] = v; LS.setJSON('drifty.tune', tuneOverrides); lab.textContent = key + ' •'; };
       row.appendChild(lab); row.appendChild(val); row.appendChild(inp); box.appendChild(row);
     });
     var bar = el('div', { class: 'bar' });
