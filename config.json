@@ -10,7 +10,7 @@
     "speed.cap": 24,
     "speed.cap_start": 20,
     "speed.cap_rise": 0.25,
-    "speed.cap_ceiling": 40,
+    "speed.cap_ceiling": null,
     "speed.start": 20,
     "speed.accel_straight": 6,
     "speed.scrub_drift": 9,
@@ -23,6 +23,8 @@
     "car.length": 4.0,
     "car.width": 2.0,
     "car.hitbox_scale": 0.85,
+    "car.max_hold": 2.5,
+    "speed.min_rise": 0.25,
     "nearmiss.gap": 1.0,
     "nearmiss.min_time": 0.3,
     "skid.min_angle": 5
