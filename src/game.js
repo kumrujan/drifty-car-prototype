@@ -196,6 +196,7 @@
     var s = Sim.summary(run);
     s.at = new Date().toISOString();
     s.variant = VARIANT;
+    s.car = sprites[carVariant] ? carVariant : 'drawn';
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -330,8 +331,34 @@
     if (state === 'result') drawResult(now);
   }
 
+  // Art's Ume v0 sprites (throwaway, art-assets-ume-v0.md): nose points +x, drawn 36 x 22 pt at 7.2 pt/m.
+  var SPR = window.DRIFTY_SPRITES || {};
+  var sprites = {};
+  ['a', 'b', 'c', 'shadow'].forEach(function (k) {
+    var src = SPR['ume-v0-' + k];
+    if (!src) return;
+    var im = new Image(); im.onload = function () { sprites[k] = im; }; im.src = src;
+  });
+  var carVariant = (function () {
+    var m = /[?&]car=([abc])/.exec(location.search);
+    if (m) { LS.set('drifty.car', m[1]); return m[1]; }
+    return LS.get('drifty.car') || 'a';
+  })();
+
   function drawCar(x, y, h, ghost, nextDir, holding) {
     var len = cfg['car.length'] * L.ppm, wid = cfg['car.width'] * L.ppm;
+    if (!ghost && sprites[carVariant]) {
+      // true scale on any screen: the sprite is 7.2 pt per metre at its native size
+      var k = L.ppm / 7.2, w = 36 * k, hh = 22 * k;
+      if (sprites.shadow) {
+        ctx.save(); ctx.translate(sx(x) + 1.5 * k, sy(y) + 2 * k); ctx.rotate(h - Math.PI / 2);
+        ctx.drawImage(sprites.shadow, -w / 2, -hh / 2, w, hh); ctx.restore();
+      }
+      ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h - Math.PI / 2);
+      ctx.drawImage(sprites[carVariant], -w / 2, -hh / 2, w, hh); ctx.restore();
+      drawChevron(x, y, h, len, wid, nextDir, holding);
+      return;
+    }
     ctx.save();
     ctx.translate(sx(x), sy(y)); ctx.rotate(h);
     if (ghost) {
@@ -350,7 +377,11 @@
     ctx.fillStyle = '#fff6c8';
     ctx.fillRect(-wid * 0.4, -len / 2 + 1, wid * 0.22, len * 0.06); ctx.fillRect(wid * 0.18, -len / 2 + 1, wid * 0.22, len * 0.06);
     ctx.restore();
-    // next-direction chevron beside the car (screen-aligned to the car's side; shape, not colour)
+    drawChevron(x, y, h, len, wid, nextDir, holding);
+  }
+
+  function drawChevron(x, y, h, len, wid, nextDir, holding) {
+    // next-direction chevron beside the car (on the car's side; shape, not colour)
     if (nextDir) {
       ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h);
       var off = wid * 0.5 + L.ppm * 1.1, s = L.ppm * 0.9;
@@ -407,7 +438,7 @@
       text('Best ' + Math.floor(best.dist) + ' m', W / 2, mid + 32, 15, C.ink, 'center', 700);
     }
     // left: variant tag; right: clock (A) or speed (B)
-    text(mode === 'timed60' ? 'A · Time Attack' : 'B · Endless Drift', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
+    text(mode === 'timed60' ? 'Time Attack (parked)' : 'Endless Drift', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
     if (mode === 'timed60') {
       var left = Math.max(0, cfg['run.duration'] - (r ? r.tick / Sim.HZ : 0));
       var col = left <= 10 && state === 'run' ? C.bad : C.ink;
@@ -459,6 +490,7 @@
     items.push(['My runs', openSummary]);
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
+    if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     var total = items.length * bw + (items.length - 1) * gap;
     if (total > W - 24) { bw = (W - 24 - (items.length - 1) * gap) / items.length; total = W - 24; }

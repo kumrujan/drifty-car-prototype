@@ -24,6 +24,7 @@
     "car.width": 2.0,
     "car.hitbox_scale": 0.85,
     "car.max_hold": 2.5,
+    "car.max_hold_fade": 0.3,
     "speed.min_rise": 0.25,
     "nearmiss.gap": 1.0,
     "nearmiss.min_time": 0.3,

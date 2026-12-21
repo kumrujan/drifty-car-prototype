@@ -9,8 +9,8 @@
 
   var HZ = 60;
   var DT = 1 / HZ;
-  var VERSION = 'proto-0.3';
-  var SIM_VERSION = 'sim-proto-0.3'; // bumped on any change that can change a replay
+  var VERSION = 'proto-0.4';
+  var SIM_VERSION = 'sim-proto-0.4'; // bumped on any change that can change a replay
 
   // Every gameplay value lives here and can be overridden by config.json (remote config)
   // and, on the tuning link, by the slider panel. Keys follow Game Design's tuning table (rev 4).
@@ -35,6 +35,7 @@
     'car.grip_while_held': 0.22,        // s, slide lag while touching: higher = longer, wider slide
     'car.grip_recovery': 0.30,          // s for grip to come back after release (~95%)
     'car.max_hold': 0,                  // s a single touch can keep steering; after it the steering fades out. 0 = off
+    'car.max_hold_fade': 0.3,           // s before the limit over which the steering eases off (visible, 02 §3.11)
     'speed.min_rise': 0,                // m/s per s the minimum speed rises (Endless only). 0 = off
     'car.length': 4.0,                  // m (true scale)
     'car.width': 2.0,                   // m
@@ -62,6 +63,7 @@
     ['car.grip_recovery', 0.05, 1.2, 0.01],
     ['car.hitbox_scale', 0.6, 1.0, 0.01],
     ['car.max_hold', 0, 4, 0.05],
+    ['car.max_hold_fade', 0, 1, 0.05],
     ['speed.min_rise', 0, 1, 0.01],
     ['arena.classic.width', 30, 70, 1],
     ['arena.classic.height', 60, 120, 1],
@@ -222,10 +224,15 @@
     var held = heldIn && !r.ignoreTouch;
     if (held) r.holdTicks++;
     // Optional hold limit: a touch held longer than car.max_hold stops steering (no endless donuts).
-    if (held && c['car.max_hold'] > 0 && r.holdTicks > Math.round(c['car.max_hold'] * HZ)) held = false;
+    var holdScale = 1;
+    if (held && c['car.max_hold'] > 0) {
+      var limit = Math.round(c['car.max_hold'] * HZ), fade = Math.round(c['car.max_hold_fade'] * HZ);
+      if (r.holdTicks > limit) held = false;
+      else if (fade > 0 && limit - r.holdTicks < fade) holdScale = (limit - r.holdTicks) / fade;
+    }
 
     // Steering builds up and releases linearly.
-    var target = held ? r.curDir : 0;
+    var target = held ? r.curDir * holdScale : 0;
     var rate = DT / Math.max(1e-3, c['car.steer_buildup']);
     if (r.steer < target) r.steer = Math.min(target, r.steer + rate);
     else if (r.steer > target) r.steer = Math.max(target, r.steer - rate);

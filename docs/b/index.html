@@ -44,6 +44,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
 <div id="overlay" hidden></div>
 <script>window.DRIFTY = {"variant":"b","base":"../"};</script>
 <script>
+window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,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","ume-v0-b":"data:image/png;base64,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","ume-v0-c":"data:image/png;base64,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","ume-v0-shadow":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGwAAABCCAYAAACywDOLAAAABmJLR0QA/wD/AP+gvaeTAAADJ0lEQVR4nO3cS2/TQBAH8JlZhxa/QkMhEIULF05Ipd//M/C8AgdUlVZNCrKd1I6TGS4gUaDR7iZGcTy/88545X8sP2IvgFJKKaWUUkoppdS+wIb703g8PpjP572Gt7MTwjCsz87OKgDgprax7cAwSZKBiAwRcUBEoYg0/aPYKYgozDwXkWsiusiy7BsAyNb6b6tRkiQPAeAFIibb6rkPRGTGzB9ns9nFNvptHNhoNAqLongJAA+2MaE99j2O4w/n5+fzTZpsFFi/3z9CxBNmvrdJn65AxJqZ3+V5PvXtYXwLoyh6QkSnIhL49uggQ0RPgyCY1XVdeDXwKRoMBikivhIR8qnvODTGPA7DcFqWZeVa7LPD7zHzqYh4H51dJyIkIicA4Hwqcd7pcRy/AICBa526TUSCXq9nFovFxKXO6QgbDoeRMWbsPDv1T8aYZ6PRKHSpcQpssVg879qNcJNEBLMse+5S4xKYYeah+7TUOsaYJy6nJuvA4jge6IXG9omISZLkyHa8dWBEpE8yGoKI1vvWJbDIe0ZqLSKKrcfaDtTHT81hZuu/n6wD0/NXc1we7+mjpZbRwFpGA2sZDaxlNLCW0cBaRgNrGQ2sZTSwltHAWkYDaxkNrGU0sJaxDgwRV81OpbsQcWk71uUPzIX3jNRaRFRbj7UdyMwz7xmptZjZ+rVtl8C+e89IrSUi1vvWOrCiKK71PLZ9iLjK8/yb7XiXq8QVEV36TUvdZbVaXQCA9YHgdFkfRdFHRGzs+92uQURJ0/SzS43TizVZli17vd4BIvadZ6f+IiJfptPpV5ca5xvnoig+EVHpWqduI6Iyz3Onows8n3QsiOiNXoD4Q8QVIr4FAOd7W693DW9ubqogCObGmOF/WOtjryCiLJfL91mWeX3n7P1yaF3XxeHh4TURPdKXTO0gYi0ir4uicPqI73cb7eiqqsrj4+PLqqpSALi/Sa8OuE7T9PXV1VW+SRNdWKVhO7ewyp/90jQ9YuZfSxdFXfti8+fSRbOfSxdd7uzSRXeg8Xh8UJZlwMx7HRwRyWQyWQJAo4uDKaWUUkoppZRSSu2PH7AKI2tWHhffAAAAAElFTkSuQmCC"};
 /* Drifty Car — THROWAWAY A/B prototype — simulation core.
  * Pure and deterministic: fixed 60 Hz step, no DOM, no clock, no Math.random.
  * The same config + seed + input log always gives the same run (on the same JS engine).
@@ -55,8 +56,8 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
 
   var HZ = 60;
   var DT = 1 / HZ;
-  var VERSION = 'proto-0.3';
-  var SIM_VERSION = 'sim-proto-0.3'; // bumped on any change that can change a replay
+  var VERSION = 'proto-0.4';
+  var SIM_VERSION = 'sim-proto-0.4'; // bumped on any change that can change a replay
 
   // Every gameplay value lives here and can be overridden by config.json (remote config)
   // and, on the tuning link, by the slider panel. Keys follow Game Design's tuning table (rev 4).
@@ -81,6 +82,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     'car.grip_while_held': 0.22,        // s, slide lag while touching: higher = longer, wider slide
     'car.grip_recovery': 0.30,          // s for grip to come back after release (~95%)
     'car.max_hold': 0,                  // s a single touch can keep steering; after it the steering fades out. 0 = off
+    'car.max_hold_fade': 0.3,           // s before the limit over which the steering eases off (visible, 02 §3.11)
     'speed.min_rise': 0,                // m/s per s the minimum speed rises (Endless only). 0 = off
     'car.length': 4.0,                  // m (true scale)
     'car.width': 2.0,                   // m
@@ -108,6 +110,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     ['car.grip_recovery', 0.05, 1.2, 0.01],
     ['car.hitbox_scale', 0.6, 1.0, 0.01],
     ['car.max_hold', 0, 4, 0.05],
+    ['car.max_hold_fade', 0, 1, 0.05],
     ['speed.min_rise', 0, 1, 0.01],
     ['arena.classic.width', 30, 70, 1],
     ['arena.classic.height', 60, 120, 1],
@@ -268,10 +271,15 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     var held = heldIn && !r.ignoreTouch;
     if (held) r.holdTicks++;
     // Optional hold limit: a touch held longer than car.max_hold stops steering (no endless donuts).
-    if (held && c['car.max_hold'] > 0 && r.holdTicks > Math.round(c['car.max_hold'] * HZ)) held = false;
+    var holdScale = 1;
+    if (held && c['car.max_hold'] > 0) {
+      var limit = Math.round(c['car.max_hold'] * HZ), fade = Math.round(c['car.max_hold_fade'] * HZ);
+      if (r.holdTicks > limit) held = false;
+      else if (fade > 0 && limit - r.holdTicks < fade) holdScale = (limit - r.holdTicks) / fade;
+    }
 
     // Steering builds up and releases linearly.
-    var target = held ? r.curDir : 0;
+    var target = held ? r.curDir * holdScale : 0;
     var rate = DT / Math.max(1e-3, c['car.steer_buildup']);
     if (r.steer < target) r.steer = Math.min(target, r.steer + rate);
     else if (r.steer > target) r.steer = Math.max(target, r.steer - rate);
@@ -575,6 +583,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     var s = Sim.summary(run);
     s.at = new Date().toISOString();
     s.variant = VARIANT;
+    s.car = sprites[carVariant] ? carVariant : 'drawn';
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -709,8 +718,34 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     if (state === 'result') drawResult(now);
   }
 
+  // Art's Ume v0 sprites (throwaway, art-assets-ume-v0.md): nose points +x, drawn 36 x 22 pt at 7.2 pt/m.
+  var SPR = window.DRIFTY_SPRITES || {};
+  var sprites = {};
+  ['a', 'b', 'c', 'shadow'].forEach(function (k) {
+    var src = SPR['ume-v0-' + k];
+    if (!src) return;
+    var im = new Image(); im.onload = function () { sprites[k] = im; }; im.src = src;
+  });
+  var carVariant = (function () {
+    var m = /[?&]car=([abc])/.exec(location.search);
+    if (m) { LS.set('drifty.car', m[1]); return m[1]; }
+    return LS.get('drifty.car') || 'a';
+  })();
+
   function drawCar(x, y, h, ghost, nextDir, holding) {
     var len = cfg['car.length'] * L.ppm, wid = cfg['car.width'] * L.ppm;
+    if (!ghost && sprites[carVariant]) {
+      // true scale on any screen: the sprite is 7.2 pt per metre at its native size
+      var k = L.ppm / 7.2, w = 36 * k, hh = 22 * k;
+      if (sprites.shadow) {
+        ctx.save(); ctx.translate(sx(x) + 1.5 * k, sy(y) + 2 * k); ctx.rotate(h - Math.PI / 2);
+        ctx.drawImage(sprites.shadow, -w / 2, -hh / 2, w, hh); ctx.restore();
+      }
+      ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h - Math.PI / 2);
+      ctx.drawImage(sprites[carVariant], -w / 2, -hh / 2, w, hh); ctx.restore();
+      drawChevron(x, y, h, len, wid, nextDir, holding);
+      return;
+    }
     ctx.save();
     ctx.translate(sx(x), sy(y)); ctx.rotate(h);
     if (ghost) {
@@ -729,7 +764,11 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     ctx.fillStyle = '#fff6c8';
     ctx.fillRect(-wid * 0.4, -len / 2 + 1, wid * 0.22, len * 0.06); ctx.fillRect(wid * 0.18, -len / 2 + 1, wid * 0.22, len * 0.06);
     ctx.restore();
-    // next-direction chevron beside the car (screen-aligned to the car's side; shape, not colour)
+    drawChevron(x, y, h, len, wid, nextDir, holding);
+  }
+
+  function drawChevron(x, y, h, len, wid, nextDir, holding) {
+    // next-direction chevron beside the car (on the car's side; shape, not colour)
     if (nextDir) {
       ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h);
       var off = wid * 0.5 + L.ppm * 1.1, s = L.ppm * 0.9;
@@ -786,7 +825,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
       text('Best ' + Math.floor(best.dist) + ' m', W / 2, mid + 32, 15, C.ink, 'center', 700);
     }
     // left: variant tag; right: clock (A) or speed (B)
-    text(mode === 'timed60' ? 'A · Time Attack' : 'B · Endless Drift', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
+    text(mode === 'timed60' ? 'Time Attack (parked)' : 'Endless Drift', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
     if (mode === 'timed60') {
       var left = Math.max(0, cfg['run.duration'] - (r ? r.tick / Sim.HZ : 0));
       var col = left <= 10 && state === 'run' ? C.bad : C.ink;
@@ -838,6 +877,7 @@ input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box
     items.push(['My runs', openSummary]);
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
+    if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     var total = items.length * bw + (items.length - 1) * gap;
     if (total > W - 24) { bw = (W - 24 - (items.length - 1) * gap) / items.length; total = W - 24; }
