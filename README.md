@@ -8,6 +8,7 @@ A throwaway browser prototype for Game Design's A/B test on what ends a Mode 1 r
 - `src/game.js`: rendering, touch input, HUD, sound, tuning panel, tester summary.
 - `config.json`: remote config. Every gameplay value. Phones load it on each start.
 - `tools/bot.js`: headless bot + replay determinism check (`node tools/bot.js 20`).
-- `tools/build.js`: builds the site into `docs/` (served by GitHub Pages from `main /docs`).
+- `tools/build.js`: builds the site into `docs/`.
+- `tools/deploy.sh "message"`: build, run the bot, commit, and publish `docs/` to the `gh-pages` branch (served by GitHub Pages).
 
 Owner: 03 Gameplay Engineering. Plan: `claude/teams/gameplay-engineering.md` in the Drifty Car Project.
