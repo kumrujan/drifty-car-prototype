@@ -9,7 +9,7 @@
 
   var HZ = 60;
   var DT = 1 / HZ;
-  var VERSION = 'proto-0.4';
+  var VERSION = 'proto-0.5-next';
   var SIM_VERSION = 'sim-proto-0.4'; // bumped on any change that can change a replay
 
   // Every gameplay value lives here and can be overridden by config.json (remote config)
@@ -42,7 +42,13 @@
     'car.hitbox_scale': 0.85,           // capsule smaller than the sprite = forgiving
     'nearmiss.gap': 1.0,                // m from the wall, no contact
     'nearmiss.min_time': 0.3,           // s inside the gap to count
-    'skid.min_angle': 5                 // deg of slide before skid marks are drawn (visual only)
+    'skid.min_angle': 5,                // deg of slide before skid marks are drawn (visual only)
+    // Camera test (02 game-design-tuning §1, 23 Dec). Drawing only: not replay-critical.
+    'cam.mode': 'fixed',                // 'fixed' | 'follow_zoom' (the start-screen button overrides it per phone)
+    'cam.zoom_start': 1.3,              // zoom at the run start
+    'cam.zoom_full_at': 35,             // m/s: the whole arena is back on screen at this speed
+    'cam.min_visible': 0.7,             // share of the arena that's always on screen (caps the zoom)
+    'cam.lead_s': 0.25                  // s of look-ahead in the direction of travel
   };
 
   // Slider panel metadata: [key, min, max, step]
@@ -70,7 +76,11 @@
     ['start.y_frac', 0, 0.9, 0.01],
     ['nearmiss.gap', 0.2, 2.5, 0.05],
     ['nearmiss.min_time', 0, 1, 0.05],
-    ['run.start_touch_steers', 0, 1, 1]
+    ['run.start_touch_steers', 0, 1, 1],
+    ['cam.zoom_start', 1, 1.6, 0.05],
+    ['cam.zoom_full_at', 20, 50, 1],
+    ['cam.min_visible', 0.5, 1, 0.05],
+    ['cam.lead_s', 0, 0.6, 0.05]
   ];
 
   // Keys whose values must stay identical between client and any future server-side replay check.
@@ -78,7 +88,7 @@
   var REPLAY_CRITICAL = DEFAULTS_KEYS_EXCEPT(['skid.min_angle']);
   function DEFAULTS_KEYS_EXCEPT(skip) {
     var out = [];
-    for (var k in DEFAULTS) if (skip.indexOf(k) < 0) out.push(k);
+    for (var k in DEFAULTS) if (skip.indexOf(k) < 0 && k.indexOf('cam.') !== 0) out.push(k); // camera = drawing only
     return out;
   }
 

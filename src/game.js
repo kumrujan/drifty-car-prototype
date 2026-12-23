@@ -197,6 +197,7 @@
     s.at = new Date().toISOString();
     s.variant = VARIANT;
     s.car = sprites[carVariant] ? carVariant : 'drawn';
+    s.cam = camMode;
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -297,8 +298,53 @@
   });
 
   // ---------- rendering ----------
+  // ---------- camera test: fixed (default) or follow_zoom (02 §1, 23 Dec). Drawing only. ----------
+  var camMode = (function () {
+    var m = /[?&]cam=(fixed|follow)/.exec(location.search);
+    if (m) { var v = m[1] === 'follow' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', v); return v; }
+    return LS.get('drifty.cam') || 'fixed';
+  })();
+  var cam = null; // { x, y, z } smoothed
+
+  function cameraFor(r, x, y) {
+    var c = cfg, bw = 2 * (L.a + L.wallM), bh = 2 * (L.b + L.wallM);
+    var top = L.box.y, vw = W / L.ppm, vh = (H - Math.max(safeBottom, 8) - (L.hudTop + L.hudH)) / L.ppm;
+    var span = Math.max(1, c['cam.zoom_full_at'] - c['speed.start']);
+    var u = Math.min(1, Math.max(0, ((r ? r.speed : c['speed.start']) - c['speed.start']) / span));
+    var z = c['cam.zoom_start'] + (1 - c['cam.zoom_start']) * u;
+    // Cap the zoom so at least cam.min_visible of the arena is always on screen.
+    for (var k = 0; k < 40 && z > 1; k++) {
+      var frac = Math.min(1, vw / z / bw) * Math.min(1, vh / z / bh);
+      if (frac >= c['cam.min_visible']) break;
+      z -= 0.01;
+    }
+    z = Math.max(1, z);
+    // Look ahead: cam.lead_s alone (~5 m) can't keep the wall ahead on screen, so the view also
+    // shifts by up to 45% of its half-height toward the direction of travel (02 to tune).
+    var lead = Math.max(c['cam.lead_s'] * (r ? r.speed : 0), 0.45 * (vh / z) / 2);
+    var fx = x + (r ? Math.sin(r.velAngle) * lead : 0), fy = y + (r ? -Math.cos(r.velAngle) * lead : 0);
+    var hw = Math.max(0, bw / 2 - vw / z / 2), hh = Math.max(0, bh / 2 - vh / z / 2);
+    fx = Math.min(hw, Math.max(-hw, fx)); fy = Math.min(hh, Math.max(-hh, fy));   // never show past the walls
+    return { x: fx, y: fy, z: z };
+  }
+
+  function applyCamera(alpha, r) {
+    if (camMode !== 'follow_zoom' || !r || state === 'ready') { cam = null; return; }
+    var x = r.x, y = r.y;
+    if (state === 'run' && prev) { x = prev.x + (r.x - prev.x) * alpha; y = prev.y + (r.y - prev.y) * alpha; }
+    var top = L.hudTop + L.hudH, bottom = H - Math.max(safeBottom, 8) - 8;
+    ctx.beginPath(); ctx.rect(0, top, W, bottom - top); ctx.clip();   // the HUD band never covers the arena
+    var t = cameraFor(r, x, y);
+    if (!cam) cam = t;
+    else { cam.x += (t.x - cam.x) * 0.18; cam.y += (t.y - cam.y) * 0.18; cam.z += (t.z - cam.z) * 0.1; }
+    ctx.translate(L.cx, L.cy); ctx.scale(cam.z, cam.z); ctx.translate(-(L.cx + cam.x * L.ppm), -(L.cy + cam.y * L.ppm));
+  }
+
   function render(alpha, now) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (camMode === 'follow_zoom' && run && state !== 'ready') { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, W, H); }
+    ctx.save();
+    applyCamera(alpha, run);
     ctx.drawImage(staticLayer, 0, 0, W, H);
     ctx.drawImage(skidLayer, L.box.x, L.box.y, L.box.w, L.box.h);
 
@@ -324,6 +370,7 @@
     } else {
       drawCar(0, L.b * cfg['start.y_frac'], 0, false, 1, false);
     }
+    ctx.restore();
     drawHud(now);
     buttons = [];
     if (state === 'ready') drawReady();
@@ -490,6 +537,7 @@
     items.push(['My runs', openSummary]);
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
+    items.push([camMode === 'follow_zoom' ? 'Cam: Follow' : 'Cam: Fixed', function () { camMode = camMode === 'fixed' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', camMode); cam = null; }]);
     if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     var total = items.length * bw + (items.length - 1) * gap;

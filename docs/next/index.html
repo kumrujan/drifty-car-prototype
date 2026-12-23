@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Drifty Next">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#e4ddcd">
+<link rel="apple-touch-icon" href="../icon-b.png">
+<link rel="icon" href="../icon-b.png">
+<title>Drifty Car · next (preview)</title>
+<meta name="claude:search" content="A throwaway one-touch top-down drift game prototype. You hold the screen to turn a small red car inside an oval arena and must not touch the wall; each new touch turns the other way. Placeholder paper-and-ink art, a distance counter, skid marks and an A/B switch between a 60-second mode and an endless mode. A Flappy Bird style arcade drift test build.">
+<style>
+html, body { margin: 0; padding: 0; height: 100%; background: #e4ddcd; overflow: hidden; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%; }
+body { position: fixed; inset: 0; touch-action: none; }
+#safe { position: fixed; top: 0; left: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none; }
+canvas { display: block; touch-action: none; -webkit-touch-callout: none; }
+#overlay { position: fixed; inset: 0; background: rgba(243,238,227,0.55); display: flex; align-items: flex-end; justify-content: center; z-index: 5; }
+#overlay[hidden] { display: none; }
+.panel { background: #fff; border: 2px solid #1b1b1b; border-bottom: 0; border-radius: 16px 16px 0 0; width: 100%; max-width: 520px; max-height: 84vh;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box;
+  font: 14px -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1b1b1b; }
+.panel h2 { margin: 2px 0 10px; font-size: 18px; } .panel h2 small { font-weight: 500; font-size: 12px; color: #777; margin-left: 6px; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid #eee; align-items: center; }
+.row label { font: 12px ui-monospace, Menlo, monospace; } .row .val { font: 700 13px ui-monospace, Menlo, monospace; }
+.row input[type=range] { grid-column: 1 / 3; width: 100%; margin: 6px 0 2px; }
+.row select { font-size: 16px; }
+.bar { display: flex; gap: 8px; position: sticky; bottom: calc(-14px - env(safe-area-inset-bottom)); background: #fff; padding: 10px 0 2px; }
+button { flex: 1; font: 700 14px -apple-system, "Helvetica Neue", Arial, sans-serif; padding: 12px 6px; border: 2px solid #1b1b1b; border-radius: 10px; background: #fff; color: #1b1b1b; }
+button.primary { background: #e2382b; color: #fff; }
+pre { white-space: pre-wrap; font: 12px ui-monospace, Menlo, monospace; background: #f6f3ec; padding: 10px; border-radius: 8px; -webkit-user-select: text; user-select: text; }
+input.name { width: 100%; font-size: 16px; padding: 10px; box-sizing: border-box; border: 2px solid #1b1b1b; border-radius: 10px; -webkit-user-select: text; user-select: text; }
+</style>
+</head>
+<body>
+<div id="safe"></div>
+<canvas id="game"></canvas>
+<div id="overlay" hidden></div>
+<script>window.DRIFTY = {"variant":"b","base":"../"};</script>
+<script>
+window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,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","ume-v0-b":"data:image/png;base64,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","ume-v0-c":"data:image/png;base64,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","ume-v0-shadow":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGwAAABCCAYAAACywDOLAAAABmJLR0QA/wD/AP+gvaeTAAADJ0lEQVR4nO3cS2/TQBAH8JlZhxa/QkMhEIULF05Ipd//M/C8AgdUlVZNCrKd1I6TGS4gUaDR7iZGcTy/88545X8sP2IvgFJKKaWUUkoppdS+wIb703g8PpjP572Gt7MTwjCsz87OKgDgprax7cAwSZKBiAwRcUBEoYg0/aPYKYgozDwXkWsiusiy7BsAyNb6b6tRkiQPAeAFIibb6rkPRGTGzB9ns9nFNvptHNhoNAqLongJAA+2MaE99j2O4w/n5+fzTZpsFFi/3z9CxBNmvrdJn65AxJqZ3+V5PvXtYXwLoyh6QkSnIhL49uggQ0RPgyCY1XVdeDXwKRoMBikivhIR8qnvODTGPA7DcFqWZeVa7LPD7zHzqYh4H51dJyIkIicA4Hwqcd7pcRy/AICBa526TUSCXq9nFovFxKXO6QgbDoeRMWbsPDv1T8aYZ6PRKHSpcQpssVg879qNcJNEBLMse+5S4xKYYeah+7TUOsaYJy6nJuvA4jge6IXG9omISZLkyHa8dWBEpE8yGoKI1vvWJbDIe0ZqLSKKrcfaDtTHT81hZuu/n6wD0/NXc1we7+mjpZbRwFpGA2sZDaxlNLCW0cBaRgNrGQ2sZTSwltHAWkYDaxkNrGU0sJaxDgwRV81OpbsQcWk71uUPzIX3jNRaRFRbj7UdyMwz7xmptZjZ+rVtl8C+e89IrSUi1vvWOrCiKK71PLZ9iLjK8/yb7XiXq8QVEV36TUvdZbVaXQCA9YHgdFkfRdFHRGzs+92uQURJ0/SzS43TizVZli17vd4BIvadZ6f+IiJfptPpV5ca5xvnoig+EVHpWqduI6Iyz3Onows8n3QsiOiNXoD4Q8QVIr4FAOd7W693DW9ubqogCObGmOF/WOtjryCiLJfL91mWeX3n7P1yaF3XxeHh4TURPdKXTO0gYi0ir4uicPqI73cb7eiqqsrj4+PLqqpSALi/Sa8OuE7T9PXV1VW+SRNdWKVhO7ewyp/90jQ9YuZfSxdFXfti8+fSRbOfSxdd7uzSRXeg8Xh8UJZlwMx7HRwRyWQyWQJAo4uDKaWUUkoppZRSSu2PH7AKI2tWHhffAAAAAElFTkSuQmCC"};
+/* Drifty Car — THROWAWAY A/B prototype — simulation core.
+ * Pure and deterministic: fixed 60 Hz step, no DOM, no clock, no Math.random.
+ * The same config + seed + input log always gives the same run (on the same JS engine).
+ * Coordinates: metres, origin at the arena centre, +x right, +y down (screen space).
+ * Heading 0 = facing up the screen; positive = clockwise (a right turn).
+ */
+(function (root) {
+  'use strict';
+
+  var HZ = 60;
+  var DT = 1 / HZ;
+  var VERSION = 'proto-0.5-next';
+  var SIM_VERSION = 'sim-proto-0.4'; // bumped on any change that can change a replay
+
+  // Every gameplay value lives here and can be overridden by config.json (remote config)
+  // and, on the tuning link, by the slider panel. Keys follow Game Design's tuning table (rev 4).
+  var DEFAULTS = {
+    'run.end_mode': 'endless',          // 'timed60' (variant A) | 'endless' (variant B)
+    'run.duration': 60,                 // s, variant A only
+    'run.start_touch_steers': 0,        // 0 = the touch that starts a run only starts it; 1 = it also turns Right
+    'arena.classic.width': 50,          // m, ellipse
+    'arena.classic.height': 96,         // m, ellipse
+    'start.y_frac': 0.70,               // start point: fraction of the half-height below the centre
+    'speed.cap': 24,                    // m/s, variant A (fixed)
+    'speed.cap_start': 20,              // m/s, variant B
+    'speed.cap_rise': 0.25,             // m/s per s, variant B
+    'speed.cap_ceiling': null,          // m/s, variant B; null (or 0) = no ceiling (02, 19 Dec)
+    'speed.start': 20,                  // m/s (14 in 02's table v0; raised after Can's feel note 19 Dec)
+    'speed.accel_straight': 6,          // m/s^2 while not sliding
+    'speed.scrub_drift': 9,             // m/s^2 at full slide
+    'speed.min': 10,                    // m/s, the car never stalls
+    'drift.full_scrub_angle': 35,       // deg of slide at which scrub is full and acceleration is zero
+    'car.turn_rate_max': 150,           // deg/s
+    'car.steer_buildup': 0.12,          // s from 0 to full turn (and back on release)
+    'car.grip_while_held': 0.22,        // s, slide lag while touching: higher = longer, wider slide
+    'car.grip_recovery': 0.30,          // s for grip to come back after release (~95%)
+    'car.max_hold': 0,                  // s a single touch can keep steering; after it the steering fades out. 0 = off
+    'car.max_hold_fade': 0.3,           // s before the limit over which the steering eases off (visible, 02 §3.11)
+    'speed.min_rise': 0,                // m/s per s the minimum speed rises (Endless only). 0 = off
+    'car.length': 4.0,                  // m (true scale)
+    'car.width': 2.0,                   // m
+    'car.hitbox_scale': 0.85,           // capsule smaller than the sprite = forgiving
+    'nearmiss.gap': 1.0,                // m from the wall, no contact
+    'nearmiss.min_time': 0.3,           // s inside the gap to count
+    'skid.min_angle': 5,                // deg of slide before skid marks are drawn (visual only)
+    // Camera test (02 game-design-tuning §1, 23 Dec). Drawing only: not replay-critical.
+    'cam.mode': 'fixed',                // 'fixed' | 'follow_zoom' (the start-screen button overrides it per phone)
+    'cam.zoom_start': 1.3,              // zoom at the run start
+    'cam.zoom_full_at': 35,             // m/s: the whole arena is back on screen at this speed
+    'cam.min_visible': 0.7,             // share of the arena that's always on screen (caps the zoom)
+    'cam.lead_s': 0.25                  // s of look-ahead in the direction of travel
+  };
+
+  // Slider panel metadata: [key, min, max, step]
+  var TUNING = [
+    ['run.duration', 20, 120, 1],
+    ['speed.cap', 16, 34, 0.5],
+    ['speed.cap_start', 12, 28, 0.5],
+    ['speed.cap_rise', 0, 1, 0.01],
+    ['speed.cap_ceiling', 0, 80, 0.5],   // 0 = no ceiling
+    ['speed.start', 6, 22, 0.5],
+    ['speed.accel_straight', 1, 14, 0.1],
+    ['speed.scrub_drift', 0, 20, 0.1],
+    ['speed.min', 4, 16, 0.5],
+    ['drift.full_scrub_angle', 10, 70, 1],
+    ['car.turn_rate_max', 60, 260, 1],
+    ['car.steer_buildup', 0, 0.4, 0.01],
+    ['car.grip_while_held', 0.02, 0.8, 0.01],
+    ['car.grip_recovery', 0.05, 1.2, 0.01],
+    ['car.hitbox_scale', 0.6, 1.0, 0.01],
+    ['car.max_hold', 0, 4, 0.05],
+    ['car.max_hold_fade', 0, 1, 0.05],
+    ['speed.min_rise', 0, 1, 0.01],
+    ['arena.classic.width', 30, 70, 1],
+    ['arena.classic.height', 60, 120, 1],
+    ['start.y_frac', 0, 0.9, 0.01],
+    ['nearmiss.gap', 0.2, 2.5, 0.05],
+    ['nearmiss.min_time', 0, 1, 0.05],
+    ['run.start_touch_steers', 0, 1, 1],
+    ['cam.zoom_start', 1, 1.6, 0.05],
+    ['cam.zoom_full_at', 20, 50, 1],
+    ['cam.min_visible', 0.5, 1, 0.05],
+    ['cam.lead_s', 0, 0.6, 0.05]
+  ];
+
+  // Keys whose values must stay identical between client and any future server-side replay check.
+  // (Everything that changes the physics or the end of a run.)
+  var REPLAY_CRITICAL = DEFAULTS_KEYS_EXCEPT(['skid.min_angle']);
+  function DEFAULTS_KEYS_EXCEPT(skip) {
+    var out = [];
+    for (var k in DEFAULTS) if (skip.indexOf(k) < 0 && k.indexOf('cam.') !== 0) out.push(k); // camera = drawing only
+    return out;
+  }
+
+  function mergeConfig() {
+    var out = {};
+    for (var k in DEFAULTS) out[k] = DEFAULTS[k];
+    for (var i = 0; i < arguments.length; i++) {
+      var src = arguments[i];
+      if (!src) continue;
+      for (var key in src) if (Object.prototype.hasOwnProperty.call(DEFAULTS, key)) out[key] = src[key];
+    }
+    return out;
+  }
+
+  function configHash(cfg) {
+    // FNV-1a over the replay-critical keys, sorted. Identifies the exact rules a run was played with.
+    var s = REPLAY_CRITICAL.slice().sort().map(function (k) { return k + '=' + cfg[k]; }).join(';');
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+
+  // Seeded RNG (mulberry32). Classic arena physics uses no randomness; the seed is logged per run
+  // and reserved for the Daily arena shape generator and anything random added later.
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function wrapAngle(a) {
+    while (a > Math.PI) a -= 2 * Math.PI;
+    while (a < -Math.PI) a += 2 * Math.PI;
+    return a;
+  }
+
+  // Closest point on an ellipse (semi-axes a, b) to point (px, py). Fixed 3 iterations: deterministic.
+  function closestOnEllipse(px, py, a, b) {
+    var ax = Math.abs(px), ay = Math.abs(py);
+    var tx = 0.70710678, ty = 0.70710678;
+    for (var i = 0; i < 3; i++) {
+      var x = a * tx, y = b * ty;
+      var ex = (a * a - b * b) * tx * tx * tx / a;
+      var ey = (b * b - a * a) * ty * ty * ty / b;
+      var rx = x - ex, ry = y - ey;
+      var qx = ax - ex, qy = ay - ey;
+      var r = Math.sqrt(rx * rx + ry * ry), q = Math.sqrt(qx * qx + qy * qy) || 1e-9;
+      tx = Math.min(1, Math.max(0, (qx * r / q + ex) / a));
+      ty = Math.min(1, Math.max(0, (qy * r / q + ey) / b));
+      var t = Math.sqrt(tx * tx + ty * ty) || 1;
+      tx /= t; ty /= t;
+    }
+    return [px < 0 ? -a * tx : a * tx, py < 0 ? -b * ty : b * ty];
+  }
+
+  // Signed distance from a point to the wall: positive inside the arena.
+  function wallDistance(px, py, a, b) {
+    var c = closestOnEllipse(px, py, a, b);
+    var dx = px - c[0], dy = py - c[1];
+    var d = Math.sqrt(dx * dx + dy * dy);
+    var inside = (px * px) / (a * a) + (py * py) / (b * b) < 1;
+    return { d: inside ? d : -d, cx: c[0], cy: c[1] };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Polygon arenas (Daily shapes, 02 game-design-tuning §6): a superellipse outer wall with an
+  // optional egg taper, plus 0–2 circular islands (holes). Built once per arena; collision is the
+  // nearest polygon edge (exact up to POLY_RANGE m; farther distances are reported as POLY_RANGE,
+  // which no rule needs: near miss 1 m, wall glow 3 m). Inside/outside is an even-odd ray test,
+  // so islands are holes. Classic without islands keeps the analytic ellipse above.
+  // Note: shape building uses Math.cos/pow; the production sim.ts uses its own deterministic maths.
+  var POLY_OUTER = 256, POLY_ISLAND = 64, POLY_CELL = 2, POLY_RANGE = 6;
+
+  function superellipsePoint(t, a, b, n, egg) {
+    var c = Math.cos(t), s = Math.sin(t), e = 2 / n;
+    var y = b * (s < 0 ? -1 : 1) * Math.pow(Math.abs(s), e);
+    var x = a * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), e);
+    return [x * (1 + egg * (y / b)), y];   // egg > 0: the bottom (start) end is wider, the top end tighter
+  }
+
+  // Outer wall points, evenly spaced by arc length (so every edge is about the same length).
+  function outerPoints(shape) {
+    var a = shape.w / 2, b = shape.h / 2, n = shape.n || 2, egg = shape.egg || 0, M = 4096;
+    var dense = [], cum = [0];
+    for (var i = 0; i < M; i++) dense.push(superellipsePoint((2 * Math.PI * i) / M, a, b, n, egg));
+    for (i = 1; i <= M; i++) {
+      var p = dense[i - 1], q = dense[i % M];
+      cum.push(cum[i - 1] + Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1])));
+    }
+    var out = [], j = 0, total = cum[M];
+    for (i = 0; i < POLY_OUTER; i++) {
+      var target = (total * i) / POLY_OUTER;
+      while (cum[j + 1] < target) j++;
+      var f = (target - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+      var p0 = dense[j], p1 = dense[(j + 1) % M];
+      out.push([p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f]);
+    }
+    return out;
+  }
+
+  function ringArea(pts) {
+    var s = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i], q = pts[(i + 1) % pts.length];
+      s += p[0] * q[1] - q[0] * p[1];
+    }
+    return s / 2;
+  }
+
+  // arena = { shape: {type:'superellipse'|'ellipse', w, h, n, egg}, islands: [{x, y, r}] }
+  function buildArena(arena) {
+    var shape = arena.shape || arena, islands = arena.islands || [];
+    var outer = outerPoints(shape);
+    if (ringArea(outer) < 0) outer.reverse();            // interior on the left of every outer edge
+    var rings = [outer];
+    for (var k = 0; k < islands.length; k++) {
+      var is = islands[k], ring = [];
+      for (var i = 0; i < POLY_ISLAND; i++) {
+        var t = (2 * Math.PI * i) / POLY_ISLAND;
+        ring.push([is.x + is.r * Math.cos(t), is.y + is.r * Math.sin(t)]);
+      }
+      if (ringArea(ring) > 0) ring.reverse();            // holes wind the other way
+      rings.push(ring);
+    }
+    var E = [];                                          // [ax, ay, bx, by]
+    rings.forEach(function (rg) {
+      for (var i = 0; i < rg.length; i++) { var p = rg[i], q = rg[(i + 1) % rg.length]; E.push([p[0], p[1], q[0], q[1]]); }
+    });
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    outer.forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
+    var pad = POLY_RANGE + POLY_CELL;
+    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    var cols = Math.ceil((maxX - minX) / POLY_CELL), rows = Math.ceil((maxY - minY) / POLY_CELL);
+    var reach = POLY_RANGE + POLY_CELL * Math.SQRT1_2;   // any edge within POLY_RANGE of a point in the cell
+    var cells = new Array(cols * rows), rowEdges = new Array(rows);
+    for (var ry = 0; ry < rows; ry++) {
+      var y0 = minY + ry * POLY_CELL, y1 = y0 + POLY_CELL, re = [];
+      for (var e = 0; e < E.length; e++) {
+        var lo = Math.min(E[e][1], E[e][3]), hi = Math.max(E[e][1], E[e][3]);
+        if (hi >= y0 && lo <= y1) re.push(e);
+      }
+      rowEdges[ry] = re;
+      for (var cx = 0; cx < cols; cx++) {
+        var mx = minX + (cx + 0.5) * POLY_CELL, my = y0 + 0.5 * POLY_CELL, list = [];
+        for (e = 0; e < E.length; e++) if (segDist(mx, my, E[e]).d <= reach) list.push(e);
+        cells[ry * cols + cx] = list;
+      }
+    }
+    // Far from the walls: a 1 m distance field (exact at its nodes, bilinear in between). Only used
+    // beyond POLY_RANGE, where no rule needs centimetres, so the bot keeps its sense of "room".
+    var fc = Math.ceil(maxX - minX) + 1, fr = Math.ceil(maxY - minY) + 1, field = new Float64Array(fc * fr);
+    for (var fy = 0; fy < fr; fy++) for (var fx = 0; fx < fc; fx++) {
+      var best = Infinity, px = minX + fx, py = minY + fy;
+      for (e = 0; e < E.length; e++) { var dd = segDist(px, py, E[e]).d; if (dd < best) best = dd; }
+      field[fy * fc + fx] = best;
+    }
+    var a = shape.w / 2, b = shape.h / 2;
+    return { E: E, cells: cells, rowEdges: rowEdges, cols: cols, rows: rows, minX: minX, minY: minY,
+      field: field, fc: fc, fr: fr,
+      outer: outer, holes: rings.slice(1), a: a, b: b, shape: shape, islands: islands };
+  }
+
+  function segDist(px, py, e) {
+    var dx = e[2] - e[0], dy = e[3] - e[1], l2 = dx * dx + dy * dy;
+    var t = l2 > 0 ? ((px - e[0]) * dx + (py - e[1]) * dy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    var cx = e[0] + dx * t, cy = e[1] + dy * t, ex = px - cx, ey = py - cy;
+    return { d: Math.sqrt(ex * ex + ey * ey), cx: cx, cy: cy };
+  }
+
+  function polyInside(P, px, py) {
+    var ry = Math.floor((py - P.minY) / POLY_CELL);
+    if (ry < 0 || ry >= P.rows) return false;
+    var list = P.rowEdges[ry], inside = false;
+    for (var i = 0; i < list.length; i++) {
+      var e = P.E[list[i]];
+      if ((e[1] > py) !== (e[3] > py) && px < e[0] + ((py - e[1]) * (e[2] - e[0])) / (e[3] - e[1])) inside = !inside;
+    }
+    return inside;
+  }
+
+  // Signed distance to the nearest wall of a polygon arena: positive inside.
+  function polyDistance(P, px, py) {
+    var inside = polyInside(P, px, py);
+    var cx = Math.floor((px - P.minX) / POLY_CELL), ry = Math.floor((py - P.minY) / POLY_CELL);
+    var best = POLY_RANGE, bx = px, by = py;
+    if (cx >= 0 && cx < P.cols && ry >= 0 && ry < P.rows) {
+      var list = P.cells[ry * P.cols + cx];
+      for (var i = 0; i < list.length; i++) {
+        var s = segDist(px, py, P.E[list[i]]);
+        if (s.d < best) { best = s.d; bx = s.cx; by = s.cy; }
+      }
+    }
+    if (best >= POLY_RANGE) {
+      var gx = Math.min(P.fc - 1.000001, Math.max(0, px - P.minX)), gy = Math.min(P.fr - 1.000001, Math.max(0, py - P.minY));
+      var ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, F = P.field, w = P.fc;
+      best = (F[iy * w + ix] * (1 - tx) + F[iy * w + ix + 1] * tx) * (1 - ty) +
+             (F[(iy + 1) * w + ix] * (1 - tx) + F[(iy + 1) * w + ix + 1] * tx) * ty;
+      if (best < POLY_RANGE) best = POLY_RANGE;          // never closer than the exact check allows
+    }
+    return { d: inside ? best : -best, cx: bx, cy: by };
+  }
+
+  // Shape checks from 02's Daily spec §6.1 (geometry only; the bot check is in tools/bot.js).
+  function arenaChecks(P, cfg) {
+    var o = P.outer, N = o.length, minR = Infinity, k = 4;
+    for (var i = 0; i < N; i++) {                        // circumradius through points k apart
+      var p = o[(i - k + N) % N], q = o[i], s = o[(i + k) % N];
+      var A = Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]));
+      var B = Math.sqrt((s[0] - q[0]) * (s[0] - q[0]) + (s[1] - q[1]) * (s[1] - q[1]));
+      var C = Math.sqrt((s[0] - p[0]) * (s[0] - p[0]) + (s[1] - p[1]) * (s[1] - p[1]));
+      var cross = Math.abs((q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]));
+      if (cross > 1e-9) minR = Math.min(minR, (A * B * C) / (2 * cross));
+    }
+    var area = Math.abs(ringArea(o));
+    P.holes.forEach(function (h) { area -= Math.abs(ringArea(h)); });
+    var cw = cfg['arena.classic.width'], ch = cfg['arena.classic.height'];
+    var classicArea = Math.PI * (cw / 2) * (ch / 2);
+    var sh = P.shape, n = sh.n || 2, egg = sh.egg || 0;
+    var notCopy = n >= 2.2 || Math.abs(sh.w / sh.h - cw / ch) / (cw / ch) >= 0.04 || egg >= 0.05;
+    var islandGap = Infinity;
+    P.islands.forEach(function (is, j) {
+      var wall = Infinity;
+      for (var e = 0; e < POLY_OUTER; e++) wall = Math.min(wall, segDist(is.x, is.y, P.E[e]).d);
+      islandGap = Math.min(islandGap, wall - is.r);
+      P.islands.forEach(function (o2, m) {
+        if (m > j) islandGap = Math.min(islandGap, Math.sqrt((is.x - o2.x) * (is.x - o2.x) + (is.y - o2.y) * (is.y - o2.y)) - is.r - o2.r);
+      });
+    });
+    return {
+      minCurveR: minR, areaRatio: area / classicArea, notCopy: notCopy,
+      islandGap: P.islands.length ? islandGap : null,
+      ok: minR >= 14 && Math.abs(area / classicArea - 1) <= 0.10 && notCopy && (!P.islands.length || islandGap >= 14)
+    };
+  }
+
+  function isClassicArena(arena) {
+    if (!arena) return true;
+    var sh = arena.shape || arena;
+    return (!arena.islands || !arena.islands.length) && (sh.type === 'ellipse' || !sh.type);
+  }
+
+  function createRun(cfgIn, seed, arena) {
+    var cfg = mergeConfig(cfgIn);
+    var a = cfg['arena.classic.width'] / 2, b = cfg['arena.classic.height'] / 2;
+    var poly = null;
+    if (!isClassicArena(arena)) {
+      poly = arena.E ? arena : buildArena(arena);        // accept a prebuilt arena (fast for batches)
+      a = poly.a; b = poly.b;
+    } else if (arena && (arena.shape || arena).w) {      // {type:'ellipse', w, h}: analytic, any size
+      a = (arena.shape || arena).w / 2; b = (arena.shape || arena).h / 2;
+    }
+    var timed = cfg['run.end_mode'] === 'timed60';
+    var r = {
+      version: VERSION,
+      cfg: cfg,
+      cfgHash: configHash(cfg),
+      seed: seed >>> 0,
+      mode: timed ? 'timed60' : 'endless',
+      a: a, b: b, poly: poly,
+      tick: 0,
+      x: 0, y: b * cfg['start.y_frac'],
+      heading: 0, velAngle: 0, slip: 0,
+      speed: cfg['speed.start'],
+      cap: timed ? cfg['speed.cap'] : cfg['speed.cap_start'],
+      steer: 0,
+      holdTicks: 0,
+      rawHeld: false,
+      ignoreTouch: !cfg['run.start_touch_steers'],  // the start touch doesn't steer unless configured
+      curDir: 0,
+      nextDir: 1,                                  // every run starts on Right
+      turns: 0,
+      distance: 0,
+      clearance: Infinity,
+      nearTime: 0, nearCounted: false, nearMisses: 0,
+      over: false, endReason: null, contact: null,
+      inputs: [],    // [tick, code]: 1 = touch down, 0 = touch up, 2 = ignore the next touch (resume after pause)
+      events: []     // [tick, name] for feedback (near misses etc.)
+    };
+    r.clearance = clearance(r).clear;
+    return r;
+  }
+
+  // Minimum clearance between the car's capsule hitbox and the wall.
+  function clearance(r) {
+    var c = r.cfg, s = c['car.hitbox_scale'];
+    var rad = (c['car.width'] * s) / 2;
+    var half = Math.max(0, (c['car.length'] * s) / 2 - rad);
+    var fx = Math.sin(r.heading), fy = -Math.cos(r.heading);
+    var n = half > 0 ? Math.max(3, Math.ceil((2 * half) / rad) + 1) : 1;
+    var best = Infinity, bx = 0, by = 0;
+    for (var i = 0; i < n; i++) {
+      var o = n === 1 ? 0 : -half + (2 * half * i) / (n - 1);
+      var w = r.poly ? polyDistance(r.poly, r.x + fx * o, r.y + fy * o) : wallDistance(r.x + fx * o, r.y + fy * o, r.a, r.b);
+      var cl = w.d - rad;
+      if (cl < best) { best = cl; bx = w.cx; by = w.cy; }
+    }
+    return { clear: best, cx: bx, cy: by };
+  }
+
+  // Ignore the next touch (used when resuming after the app was backgrounded). Logged for replay.
+  function ignoreNextTouch(r) {
+    r.ignoreTouch = true;
+    r.inputs.push([r.tick, 2]);
+  }
+
+  // Advance one fixed step. heldIn = is any finger on the screen during this step.
+  function step(r, heldIn) {
+    if (r.over) return;
+    var c = r.cfg;
+    heldIn = !!heldIn;
+
+    if (heldIn !== r.rawHeld) {
+      r.inputs.push([r.tick, heldIn ? 1 : 0]);
+      r.rawHeld = heldIn;
+      if (heldIn) {
+        r.holdTicks = 0;
+        if (!r.ignoreTouch) { r.curDir = r.nextDir; r.nextDir = -r.nextDir; r.turns++; }
+      } else {
+        r.ignoreTouch = false;
+      }
+    }
+    var held = heldIn && !r.ignoreTouch;
+    if (held) r.holdTicks++;
+    // Optional hold limit: a touch held longer than car.max_hold stops steering (no endless donuts).
+    var holdScale = 1;
+    if (held && c['car.max_hold'] > 0) {
+      var limit = Math.round(c['car.max_hold'] * HZ), fade = Math.round(c['car.max_hold_fade'] * HZ);
+      if (r.holdTicks > limit) held = false;
+      else if (fade > 0 && limit - r.holdTicks < fade) holdScale = (limit - r.holdTicks) / fade;
+    }
+
+    // Steering builds up and releases linearly.
+    var target = held ? r.curDir * holdScale : 0;
+    var rate = DT / Math.max(1e-3, c['car.steer_buildup']);
+    if (r.steer < target) r.steer = Math.min(target, r.steer + rate);
+    else if (r.steer > target) r.steer = Math.max(target, r.steer - rate);
+
+    // The body turns; the direction of travel lags behind it. The gap is the slide.
+    r.heading += (c['car.turn_rate_max'] * Math.PI / 180) * r.steer * DT;
+    var tau = held ? c['car.grip_while_held'] : c['car.grip_recovery'] / 3;
+    var k = 1 - Math.exp(-DT / Math.max(0.005, tau));
+    r.velAngle += wrapAngle(r.heading - r.velAngle) * k;
+    r.slip = wrapAngle(r.heading - r.velAngle);
+
+    // Earned speed: straights accelerate, sliding scrubs speed.
+    var t = r.tick * DT;
+    if (r.mode === 'endless') {
+      var ceil = c['speed.cap_ceiling'];
+      r.cap = c['speed.cap_start'] + c['speed.cap_rise'] * t;
+      if (ceil != null && ceil > 0) r.cap = Math.min(ceil, r.cap);
+    }
+    var sf = Math.min(1, Math.abs(r.slip) / (Math.max(1, c['drift.full_scrub_angle']) * Math.PI / 180));
+    r.speed += (c['speed.accel_straight'] * (1 - sf) - c['speed.scrub_drift'] * sf) * DT;
+    var vmin = c['speed.min'];
+    if (r.mode === 'endless' && c['speed.min_rise'] > 0) vmin = Math.min(r.cap, vmin + c['speed.min_rise'] * t);
+    r.speed = Math.min(r.cap, Math.max(vmin, r.speed));
+
+    // Move along the direction of travel.
+    r.x += Math.sin(r.velAngle) * r.speed * DT;
+    r.y += -Math.cos(r.velAngle) * r.speed * DT;
+    r.distance += r.speed * DT;
+    r.tick++;
+
+    // Wall contact ends the run.
+    var cl = clearance(r);
+    r.clearance = cl.clear;
+    if (cl.clear <= 0) {
+      r.over = true; r.endReason = 'crash'; r.contact = [cl.cx, cl.cy];
+      return;
+    }
+
+    // Near miss: inside the gap for long enough, without contact. Counted once per approach.
+    if (cl.clear <= c['nearmiss.gap']) {
+      r.nearTime += DT;
+      if (!r.nearCounted && r.nearTime >= c['nearmiss.min_time']) {
+        r.nearCounted = true; r.nearMisses++; r.events.push([r.tick, 'near']);
+      }
+    } else { r.nearTime = 0; r.nearCounted = false; }
+
+    // Variant A: the clock. A crash on the final tick is still a crash (checked first).
+    if (r.mode === 'timed60' && r.tick >= Math.round(c['run.duration'] * HZ)) {
+      r.over = true; r.endReason = 'finished';
+    }
+  }
+
+  // Replay a logged run from its config, seed and input log.
+  function replay(cfg, seed, inputs, maxTicks, arena) {
+    var r = createRun(cfg, seed, arena);
+    var held = false, i = 0, limit = maxTicks || 60 * 60 * 30;
+    while (!r.over && r.tick < limit) {
+      while (i < inputs.length && inputs[i][0] === r.tick) {
+        var code = inputs[i][1];
+        if (code === 2) { r.ignoreTouch = true; r.inputs.push([r.tick, 2]); }
+        else held = code === 1;
+        i++;
+      }
+      step(r, held);
+    }
+    return r;
+  }
+
+  function summary(r) {
+    return {
+      v: r.version, mode: r.mode, seed: r.seed, cfg: r.cfgHash,
+      ticks: r.tick, secs: +(r.tick * DT).toFixed(3),
+      dist: +r.distance.toFixed(2), end: r.endReason,
+      speed: +r.speed.toFixed(2),
+      crash: r.contact ? [+r.contact[0].toFixed(2), +r.contact[1].toFixed(2)] : null,
+      near: r.nearMisses, turns: r.turns,
+      inputs: r.inputs.map(function (e) { return e[0] * 4 + e[1]; }) // packed: tick*4 + code
+    };
+  }
+
+  function unpackInputs(packed) {
+    return packed.map(function (p) { return [Math.floor(p / 4), p % 4]; });
+  }
+
+  function cloneRun(r) {
+    var c = {};
+    for (var k in r) c[k] = r[k];
+    c.inputs = r.inputs.slice(); c.events = r.events.slice();
+    return c;
+  }
+
+  var Sim = {
+    HZ: HZ, DT: DT, VERSION: VERSION, SIM_VERSION: SIM_VERSION,
+    DEFAULTS: DEFAULTS, TUNING: TUNING, REPLAY_CRITICAL: REPLAY_CRITICAL,
+    mergeConfig: mergeConfig, configHash: configHash, rng: rng,
+    createRun: createRun, step: step, ignoreNextTouch: ignoreNextTouch,
+    replay: replay, summary: summary, unpackInputs: unpackInputs,
+    clearance: clearance, wallDistance: wallDistance, cloneRun: cloneRun,
+    buildArena: buildArena, polyDistance: polyDistance, arenaChecks: arenaChecks
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Sim;
+  else root.Sim = Sim;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
+/* Drifty Car — THROWAWAY A/B prototype — game layer (render, input, HUD, logs, tuning panel, sound).
+ * Placeholder art. Physics lives in sim.js. */
+(function () {
+  'use strict';
+  var Sim = window.Sim;
+  var BOOT = window.DRIFTY || {};
+  var VARIANT = BOOT.variant || 'pick';            // 'a' | 'b' | 'tune' | 'pick'
+  var BASE = BOOT.base || './';
+  var LS = safeStorage();
+
+  // ---------- palette (placeholder, loosely style E: paper, ink, red) ----------
+  var C = {
+    paper: '#f3eee3', floor: '#f7f3ea', grid: 'rgba(27,27,27,0.045)', ink: '#1b1b1b',
+    outside: '#e4ddcd', red: '#e2382b', redDark: '#9e1f16', glass: '#2b3a4a',
+    skid: '20,20,20', ghost: 'rgba(27,27,27,0.22)', good: '#1c8a4a', bad: '#c62b20', flare: '#ffb21a'
+  };
+
+  // ---------- config: defaults < config.json (remote) < variant < tuning panel ----------
+  var remoteCfg = null, cfg = null, mode = null;
+  var tuneOverrides = LS.getJSON('drifty.tune', {});
+  function buildConfig() {
+    var v = {};
+    if (VARIANT === 'a') v['run.end_mode'] = 'timed60';
+    if (VARIANT === 'b') v['run.end_mode'] = 'endless';
+    if (VARIANT === 'pick') v['run.end_mode'] = LS.get('drifty.pick') === 'a' ? 'timed60' : 'endless';
+    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null);
+    mode = cfg['run.end_mode'] === 'timed60' ? 'timed60' : 'endless';
+  }
+
+  // ---------- canvas ----------
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var W = 0, H = 0, DPR = 1, safeTop = 0, safeBottom = 0;
+  var L = {};               // layout
+  var staticLayer = document.createElement('canvas');
+  var skidLayer = document.createElement('canvas');
+  var skidCtx = skidLayer.getContext('2d');
+
+  function readSafeAreas() {
+    var probe = document.getElementById('safe');
+    var cs = getComputedStyle(probe);
+    safeTop = parseFloat(cs.paddingTop) || 0;
+    safeBottom = parseFloat(cs.paddingBottom) || 0;
+  }
+
+  function layout() {
+    readSafeAreas();
+    DPR = Math.min(3, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    var aw = cfg['arena.classic.width'], ah = cfg['arena.classic.height'];
+    var wallM = 1.4;
+    var hudH = 92;
+    var top = safeTop + hudH, bottom = H - Math.max(safeBottom, 8) - 8;
+    var ppm = Math.min((W - 16) / (aw + 2 * wallM), (bottom - top) / (ah + 2 * wallM));
+    L = { ppm: ppm, cx: W / 2, cy: top + (bottom - top) / 2, a: aw / 2, b: ah / 2, wallM: wallM, hudTop: safeTop, hudH: hudH };
+    L.box = { x: L.cx - (L.a + wallM) * ppm, y: L.cy - (L.b + wallM) * ppm, w: 2 * (L.a + wallM) * ppm, h: 2 * (L.b + wallM) * ppm };
+    drawStatic();
+    skidLayer.width = Math.round(L.box.w * DPR); skidLayer.height = Math.round(L.box.h * DPR);
+    clearSkids();
+  }
+
+  function sx(x) { return L.cx + x * L.ppm; }
+  function sy(y) { return L.cy + y * L.ppm; }
+
+  function drawStatic() {
+    staticLayer.width = canvas.width; staticLayer.height = canvas.height;
+    var g = staticLayer.getContext('2d');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.fillStyle = C.outside; g.fillRect(0, 0, W, H);
+    // hatch outside the arena
+    g.save(); g.strokeStyle = 'rgba(27,27,27,0.07)'; g.lineWidth = 1;
+    for (var i = -H; i < W + H; i += 9) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke(); }
+    g.restore();
+    // floor
+    g.save();
+    g.beginPath(); g.ellipse(L.cx, L.cy, L.a * L.ppm, L.b * L.ppm, 0, 0, Math.PI * 2);
+    g.fillStyle = C.floor; g.fill(); g.clip();
+    g.strokeStyle = C.grid; g.lineWidth = 1;
+    for (var x = -30; x <= 30; x += 5) { g.beginPath(); g.moveTo(sx(x), sy(-60)); g.lineTo(sx(x), sy(60)); g.stroke(); }
+    for (var y = -60; y <= 60; y += 5) { g.beginPath(); g.moveTo(sx(-30), sy(y)); g.lineTo(sx(30), sy(y)); g.stroke(); }
+    g.restore();
+    // wall: thick ink band outside the ellipse with guardrail ticks
+    var wpx = L.wallM * L.ppm;
+    g.save();
+    g.beginPath(); g.ellipse(L.cx, L.cy, L.a * L.ppm + wpx / 2, L.b * L.ppm + wpx / 2, 0, 0, Math.PI * 2);
+    g.lineWidth = wpx; g.strokeStyle = C.ink; g.stroke();
+    g.beginPath(); g.ellipse(L.cx, L.cy, L.a * L.ppm + wpx / 2, L.b * L.ppm + wpx / 2, 0, 0, Math.PI * 2);
+    g.setLineDash([wpx * 0.9, wpx * 1.6]); g.lineWidth = wpx * 0.36; g.strokeStyle = '#f3eee3'; g.stroke();
+    g.restore();
+    // start mark
+    g.save(); g.strokeStyle = 'rgba(27,27,27,0.25)'; g.lineWidth = 2; g.setLineDash([4, 4]);
+    var syy = sy(L.b * cfg['start.y_frac'] + 3);
+    g.beginPath(); g.moveTo(sx(-4), syy); g.lineTo(sx(4), syy); g.stroke(); g.restore();
+  }
+
+  function clearSkids() {
+    skidCtx.setTransform(1, 0, 0, 1, 0, 0);
+    skidCtx.clearRect(0, 0, skidLayer.width, skidLayer.height);
+    skidCtx.setTransform(DPR, 0, 0, DPR, -L.box.x * DPR, -L.box.y * DPR);
+    skidCtx.lineCap = 'round';
+  }
+
+  // ---------- storage ----------
+  function safeStorage() {
+    var mem = {};
+    var ok = false;
+    try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); ok = true; } catch (e) { ok = false; }
+    function get(k) { try { return ok ? localStorage.getItem(k) : (k in mem ? mem[k] : null); } catch (e) { return null; } }
+    function set(k, v) { try { if (ok) localStorage.setItem(k, v); else mem[k] = v; } catch (e) { mem[k] = v; } }
+    return {
+      get: get, set: set,
+      del: function (k) { try { if (ok) localStorage.removeItem(k); delete mem[k]; } catch (e) {} },
+      getJSON: function (k, d) { try { var s = get(k); return s ? JSON.parse(s) : d; } catch (e) { return d; } },
+      setJSON: function (k, v) { set(k, JSON.stringify(v)); }
+    };
+  }
+
+  // ---------- best run + ghost (per variant) ----------
+  function bestKey() { return 'drifty.best.' + mode + '.' + cfg['arena.classic.width'] + 'x' + cfg['arena.classic.height']; }
+  var best = null; // {dist, secs, g: [x,y,h,dist,...] every 2 ticks}
+  function loadBest() { best = LS.getJSON(bestKey(), null); }
+
+  // ---------- run logs ----------
+  var LOG_KEY = 'drifty.logs';
+  function appendLog(entry) {
+    var logs = LS.getJSON(LOG_KEY, []);
+    logs.push(entry);
+    if (logs.length > 400) logs = logs.slice(logs.length - 400);
+    LS.setJSON(LOG_KEY, logs);
+  }
+
+  // ---------- input ----------
+  var touchCount = 0, pressedSinceStep = false, mouseDown = false, keyDown = false;
+  function anyHeld() { return touchCount > 0 || mouseDown || keyDown; }
+  function onPress(px, py) {
+    pressedSinceStep = true;
+    audio.unlock();
+    handleTap(px, py);
+  }
+  canvas.addEventListener('touchstart', function (e) {
+    e.preventDefault();
+    var wasZero = touchCount === 0;
+    touchCount = e.touches.length;
+    if (wasZero && touchCount > 0) { var t = e.changedTouches[0]; onPress(t.clientX, t.clientY); }
+  }, { passive: false });
+  function touchEnd(e) { e.preventDefault(); touchCount = e.touches.length; }
+  canvas.addEventListener('touchend', touchEnd, { passive: false });
+  canvas.addEventListener('touchcancel', touchEnd, { passive: false });
+  canvas.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('mousedown', function (e) { if (e.button !== 0) return; mouseDown = true; onPress(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', function () { mouseDown = false; });
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' && !e.repeat && !panelOpen()) { e.preventDefault(); keyDown = true; onPress(-1, -1); }
+  });
+  window.addEventListener('keyup', function (e) { if (e.code === 'Space') keyDown = false; });
+  // Block Safari gestures, zoom, long-press menus and text selection.
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', function (e) {
+    if (!e.target.closest || !e.target.closest('.scroll')) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('selectstart', function (e) { if (!e.target.closest || !e.target.closest('input')) e.preventDefault(); });
+
+  // ---------- game state ----------
+  var state = 'ready';        // ready | run | crash | result | paused
+  var run = null, prev = null, runStartWall = 0, crashWall = 0, lastEndWall = 0, lastRun = null;
+  var ghostSamples = [], wheelPrev = null, flares = [], newBest = false, runsThisSession = 0;
+  var buttons = [];           // canvas buttons on ready/result screens
+
+  function newSeed() { return (Math.floor(performance.now() * 1000) ^ (Date.now() >>> 0) ^ Math.floor(Math.random() * 4294967296)) >>> 0; }
+
+  function startRun() {
+    buildConfig();
+    if (!L.ppm || cfg['arena.classic.width'] / 2 !== L.a || cfg['arena.classic.height'] / 2 !== L.b) layout();
+    loadBest();
+    run = Sim.createRun(cfg, newSeed());
+    prev = snapshot(run);
+    ghostSamples = [];
+    wheelPrev = null; flares = []; newBest = false;
+    clearSkids();
+    var now = performance.now();
+    run.retryMs = lastEndWall ? Math.round(now - lastEndWall) : null;
+    runStartWall = now;
+    acc = 0; lastFrame = now;
+    state = 'run';
+    runsThisSession++;
+    audio.runStart();
+  }
+
+  function snapshot(r) { return { x: r.x, y: r.y, h: r.heading }; }
+
+  function endRun() {
+    var s = Sim.summary(run);
+    s.at = new Date().toISOString();
+    s.variant = VARIANT;
+    s.car = sprites[carVariant] ? carVariant : 'drawn';
+    s.cam = camMode;
+    s.retryMs = run.retryMs;
+    s.session = sessionId;
+    s.nthInSession = runsThisSession;
+    s.tuned = VARIANT === 'tune' && Object.keys(tuneOverrides).length > 0 ? tuneOverrides : undefined;
+    appendLog(s);
+    lastRun = s;
+    newBest = !best || run.distance > best.dist;
+    if (newBest) {
+      best = { dist: run.distance, secs: run.tick / Sim.HZ, g: ghostSamples };
+      LS.setJSON(bestKey(), best);
+    }
+  }
+
+  var sessionId = Math.floor(Date.now() / 1000).toString(36);
+
+  // ---------- fixed-step loop ----------
+  var acc = 0, lastFrame = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.25, (now - lastFrame) / 1000);
+    lastFrame = now;
+    if (state === 'run') {
+      acc += dt;
+      var steps = 0;
+      while (acc >= Sim.DT && steps < 8) {
+        prev = snapshot(run);
+        var held = anyHeld() || pressedSinceStep;
+        pressedSinceStep = false;
+        Sim.step(run, held);
+        afterStep();
+        acc -= Sim.DT; steps++;
+        if (run.over) break;
+      }
+      if (steps >= 8) acc = 0;
+      if (run.over) {
+        endRun();
+        if (run.endReason === 'crash') { state = 'crash'; crashWall = now; audio.crash(); vibrate(60); }
+        else { state = 'result'; crashWall = now; audio.finish(); vibrate([30, 40, 30]); }
+        lastEndWall = now;
+      }
+    } else if (state === 'crash') {
+      if (now - crashWall > freezeMs()) { state = 'result'; }
+    }
+    if (state === 'result' && !readyTinked && now - crashWall > retryLockMs()) { readyTinked = true; audio.tink(); }
+    render(state === 'run' ? Math.min(1, acc / Sim.DT) : 1, now);
+  }
+  var readyTinked = false;
+  function freezeMs() { return 350; }
+  function retryLockMs() { return 450; }
+
+  function afterStep() {
+    // ghost samples every 2 ticks
+    if (run.tick % 2 === 0) ghostSamples.push(+run.x.toFixed(2), +run.y.toFixed(2), +run.heading.toFixed(3), +run.distance.toFixed(1));
+    // skid marks (persistent for the whole run)
+    var slipDeg = Math.abs(run.slip) * 180 / Math.PI;
+    var fx = Math.sin(run.heading), fy = -Math.cos(run.heading), rx = Math.cos(run.heading), ry = Math.sin(run.heading);
+    var back = run.cfg['car.length'] * 0.32, side = run.cfg['car.width'] * 0.4;
+    var w = [run.x - fx * back + rx * side, run.y - fy * back + ry * side, run.x - fx * back - rx * side, run.y - fy * back - ry * side];
+    if (wheelPrev && slipDeg > run.cfg['skid.min_angle']) {
+      var alpha = Math.min(0.6, 0.12 + slipDeg / 60);
+      skidCtx.strokeStyle = 'rgba(' + C.skid + ',' + alpha.toFixed(3) + ')';
+      skidCtx.lineWidth = Math.max(1, 0.38 * L.ppm);
+      skidCtx.beginPath();
+      skidCtx.moveTo(sx(wheelPrev[0]), sy(wheelPrev[1])); skidCtx.lineTo(sx(w[0]), sy(w[1]));
+      skidCtx.moveTo(sx(wheelPrev[2]), sy(wheelPrev[3])); skidCtx.lineTo(sx(w[2]), sy(w[3]));
+      skidCtx.stroke();
+    }
+    wheelPrev = w;
+    // near-miss feedback: a flare on the wall (never sparks: sparks read as contact)
+    var ev = run.events[run.events.length - 1];
+    if (ev && ev[0] === run.tick && ev[1] === 'near') {
+      var wd = Sim.wallDistance(run.x, run.y, run.a, run.b);
+      flares.push({ x: wd.cx, y: wd.cy, t: performance.now() });
+      audio.near(); vibrate(15);
+    }
+    audio.update(run);
+  }
+
+  // ---------- taps on menus ----------
+  function handleTap(px, py) {
+    if (panelOpen()) return;
+    if (state === 'ready' || state === 'paused' || (state === 'result' && performance.now() - crashWall > retryLockMs())) {
+      for (var i = 0; i < buttons.length; i++) {
+        var b = buttons[i];
+        if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) { pressedSinceStep = false; b.fn(); return; }
+      }
+      if (state === 'paused') { state = 'run'; Sim.ignoreNextTouch(run); acc = 0; lastFrame = performance.now(); pressedSinceStep = true; return; }
+      readyTinked = false;
+      startRun();
+      pressedSinceStep = true; // this touch is the start touch
+    }
+  }
+
+  // ---------- pause when the app goes to the background ----------
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && state === 'run') { state = 'paused'; touchCount = 0; mouseDown = false; keyDown = false; }
+    audio.suspend(document.hidden);
+  });
+
+  // ---------- rendering ----------
+  // ---------- camera test: fixed (default) or follow_zoom (02 §1, 23 Dec). Drawing only. ----------
+  var camMode = (function () {
+    var m = /[?&]cam=(fixed|follow)/.exec(location.search);
+    if (m) { var v = m[1] === 'follow' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', v); return v; }
+    return LS.get('drifty.cam') || 'fixed';
+  })();
+  var cam = null; // { x, y, z } smoothed
+
+  function cameraFor(r, x, y) {
+    var c = cfg, bw = 2 * (L.a + L.wallM), bh = 2 * (L.b + L.wallM);
+    var top = L.box.y, vw = W / L.ppm, vh = (H - Math.max(safeBottom, 8) - (L.hudTop + L.hudH)) / L.ppm;
+    var span = Math.max(1, c['cam.zoom_full_at'] - c['speed.start']);
+    var u = Math.min(1, Math.max(0, ((r ? r.speed : c['speed.start']) - c['speed.start']) / span));
+    var z = c['cam.zoom_start'] + (1 - c['cam.zoom_start']) * u;
+    // Cap the zoom so at least cam.min_visible of the arena is always on screen.
+    for (var k = 0; k < 40 && z > 1; k++) {
+      var frac = Math.min(1, vw / z / bw) * Math.min(1, vh / z / bh);
+      if (frac >= c['cam.min_visible']) break;
+      z -= 0.01;
+    }
+    z = Math.max(1, z);
+    // Look ahead: cam.lead_s alone (~5 m) can't keep the wall ahead on screen, so the view also
+    // shifts by up to 45% of its half-height toward the direction of travel (02 to tune).
+    var lead = Math.max(c['cam.lead_s'] * (r ? r.speed : 0), 0.45 * (vh / z) / 2);
+    var fx = x + (r ? Math.sin(r.velAngle) * lead : 0), fy = y + (r ? -Math.cos(r.velAngle) * lead : 0);
+    var hw = Math.max(0, bw / 2 - vw / z / 2), hh = Math.max(0, bh / 2 - vh / z / 2);
+    fx = Math.min(hw, Math.max(-hw, fx)); fy = Math.min(hh, Math.max(-hh, fy));   // never show past the walls
+    return { x: fx, y: fy, z: z };
+  }
+
+  function applyCamera(alpha, r) {
+    if (camMode !== 'follow_zoom' || !r || state === 'ready') { cam = null; return; }
+    var x = r.x, y = r.y;
+    if (state === 'run' && prev) { x = prev.x + (r.x - prev.x) * alpha; y = prev.y + (r.y - prev.y) * alpha; }
+    var top = L.hudTop + L.hudH, bottom = H - Math.max(safeBottom, 8) - 8;
+    ctx.beginPath(); ctx.rect(0, top, W, bottom - top); ctx.clip();   // the HUD band never covers the arena
+    var t = cameraFor(r, x, y);
+    if (!cam) cam = t;
+    else { cam.x += (t.x - cam.x) * 0.18; cam.y += (t.y - cam.y) * 0.18; cam.z += (t.z - cam.z) * 0.1; }
+    ctx.translate(L.cx, L.cy); ctx.scale(cam.z, cam.z); ctx.translate(-(L.cx + cam.x * L.ppm), -(L.cy + cam.y * L.ppm));
+  }
+
+  function render(alpha, now) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (camMode === 'follow_zoom' && run && state !== 'ready') { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, W, H); }
+    ctx.save();
+    applyCamera(alpha, run);
+    ctx.drawImage(staticLayer, 0, 0, W, H);
+    ctx.drawImage(skidLayer, L.box.x, L.box.y, L.box.w, L.box.h);
+
+    var r = run;
+    // flares
+    for (var i = flares.length - 1; i >= 0; i--) {
+      var f = flares[i], age = (now - f.t) / 450;
+      if (age > 1) { flares.splice(i, 1); continue; }
+      ctx.save(); ctx.globalAlpha = 1 - age; ctx.fillStyle = C.flare;
+      ctx.beginPath(); ctx.arc(sx(f.x), sy(f.y), (0.8 + age * 2.2) * L.ppm, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    // ghost of the best run
+    if (best && best.g && best.g.length && r && (state === 'run' || state === 'paused')) {
+      var gi = Math.max(0, Math.floor(r.tick / 2) - 1) * 4;
+      if (gi + 2 < best.g.length) drawCar(best.g[gi], best.g[gi + 1], best.g[gi + 2], true, 0);
+    }
+    // car
+    if (r) {
+      var x = r.x, y = r.y, h = r.heading;
+      if (state === 'run' && prev) { x = prev.x + (r.x - prev.x) * alpha; y = prev.y + (r.y - prev.y) * alpha; h = prev.h + (r.heading - prev.h) * alpha; }
+      drawCar(x, y, h, false, r.over ? 0 : r.nextDir, r.rawHeld && !r.ignoreTouch);
+      if (r.contact && (state === 'crash' || state === 'result')) drawImpact(r.contact[0], r.contact[1], now);
+    } else {
+      drawCar(0, L.b * cfg['start.y_frac'], 0, false, 1, false);
+    }
+    ctx.restore();
+    drawHud(now);
+    buttons = [];
+    if (state === 'ready') drawReady();
+    if (state === 'paused') drawCenterCard(['Paused', 'Touch to resume'], null);
+    if (state === 'result') drawResult(now);
+  }
+
+  // Art's Ume v0 sprites (throwaway, art-assets-ume-v0.md): nose points +x, drawn 36 x 22 pt at 7.2 pt/m.
+  var SPR = window.DRIFTY_SPRITES || {};
+  var sprites = {};
+  ['a', 'b', 'c', 'shadow'].forEach(function (k) {
+    var src = SPR['ume-v0-' + k];
+    if (!src) return;
+    var im = new Image(); im.onload = function () { sprites[k] = im; }; im.src = src;
+  });
+  var carVariant = (function () {
+    var m = /[?&]car=([abc])/.exec(location.search);
+    if (m) { LS.set('drifty.car', m[1]); return m[1]; }
+    return LS.get('drifty.car') || 'a';
+  })();
+
+  function drawCar(x, y, h, ghost, nextDir, holding) {
+    var len = cfg['car.length'] * L.ppm, wid = cfg['car.width'] * L.ppm;
+    if (!ghost && sprites[carVariant]) {
+      // true scale on any screen: the sprite is 7.2 pt per metre at its native size
+      var k = L.ppm / 7.2, w = 36 * k, hh = 22 * k;
+      if (sprites.shadow) {
+        ctx.save(); ctx.translate(sx(x) + 1.5 * k, sy(y) + 2 * k); ctx.rotate(h - Math.PI / 2);
+        ctx.drawImage(sprites.shadow, -w / 2, -hh / 2, w, hh); ctx.restore();
+      }
+      ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h - Math.PI / 2);
+      ctx.drawImage(sprites[carVariant], -w / 2, -hh / 2, w, hh); ctx.restore();
+      drawChevron(x, y, h, len, wid, nextDir, holding);
+      return;
+    }
+    ctx.save();
+    ctx.translate(sx(x), sy(y)); ctx.rotate(h);
+    if (ghost) {
+      ctx.fillStyle = C.ghost; roundRect(-wid / 2, -len / 2, wid, len, wid * 0.3); ctx.fill();
+      ctx.restore(); return;
+    }
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; roundRect(-wid / 2 + 1.5, -len / 2 + 2, wid, len, wid * 0.32); ctx.fill();
+    // body
+    ctx.fillStyle = C.red; ctx.strokeStyle = C.ink; ctx.lineWidth = Math.max(1.5, L.ppm * 0.22);
+    roundRect(-wid / 2, -len / 2, wid, len, wid * 0.32); ctx.fill(); ctx.stroke();
+    // windscreen + roof
+    ctx.fillStyle = C.glass; roundRect(-wid * 0.36, -len * 0.2, wid * 0.72, len * 0.2, wid * 0.12); ctx.fill();
+    ctx.fillStyle = C.redDark; roundRect(-wid * 0.34, len * 0.02, wid * 0.68, len * 0.26, wid * 0.12); ctx.fill();
+    // headlights
+    ctx.fillStyle = '#fff6c8';
+    ctx.fillRect(-wid * 0.4, -len / 2 + 1, wid * 0.22, len * 0.06); ctx.fillRect(wid * 0.18, -len / 2 + 1, wid * 0.22, len * 0.06);
+    ctx.restore();
+    drawChevron(x, y, h, len, wid, nextDir, holding);
+  }
+
+  function drawChevron(x, y, h, len, wid, nextDir, holding) {
+    // next-direction chevron beside the car (on the car's side; shape, not colour)
+    if (nextDir) {
+      ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h);
+      var off = wid * 0.5 + L.ppm * 1.1, s = L.ppm * 0.9;
+      ctx.translate(nextDir * off, -len * 0.05);
+      ctx.globalAlpha = holding ? 0.35 : 0.95;
+      ctx.fillStyle = C.ink;
+      ctx.beginPath();
+      ctx.moveTo(nextDir * s, 0); ctx.lineTo(-nextDir * s * 0.4, -s); ctx.lineTo(-nextDir * s * 0.05, 0); ctx.lineTo(-nextDir * s * 0.4, s);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawImpact(x, y, now) {
+    var p = sx(x), q = sy(y), R = L.ppm * 2.4;
+    ctx.save(); ctx.translate(p, q);
+    ctx.fillStyle = '#ffd400'; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var i = 0; i < 16; i++) {
+      var a = (i / 16) * Math.PI * 2, rr = i % 2 ? R * 0.45 : R;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  }
+
+  function font(px, weight) { return (weight || 800) + ' ' + px + 'px "Avenir Next", "Helvetica Neue", Arial, sans-serif'; }
+  function text(s, x, y, px, color, align, weight) {
+    ctx.font = font(px, weight); ctx.fillStyle = color || C.ink; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s, x, y);
+  }
+
+  function drawHud(now) {
+    var top = L.hudTop, mid = top + 40;
+    var r = run;
+    var dist = r ? r.distance : 0;
+    text(Math.floor(dist) + ' m', W / 2, mid, 40, C.ink);
+    // pace vs best (true numbers only)
+    if (r && best && best.g && best.g.length && (state === 'run' || state === 'paused' || (state !== 'ready' && !newBest))) {
+      var gj = Math.floor(r.tick / 2) - 1;
+      var gi = gj * 4 + 3;
+      var ref = gj < 0 ? 0 : (gi < best.g.length ? best.g[gi] : best.dist);
+      var d = Math.round(dist - ref);
+      text((d >= 0 ? '+' : '−') + Math.abs(d) + ' m vs best', W / 2, mid + 32, 15, d >= 0 ? C.good : C.bad, 'center', 700);
+    } else if (best) {
+      text('Best ' + Math.floor(best.dist) + ' m', W / 2, mid + 32, 15, C.ink, 'center', 700);
+    }
+    // left: variant tag; right: clock (A) or speed (B)
+    text(mode === 'timed60' ? 'Time Attack (parked)' : 'Endless Drift', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
+    if (mode === 'timed60') {
+      var left = Math.max(0, cfg['run.duration'] - (r ? r.tick / Sim.HZ : 0));
+      var col = left <= 10 && state === 'run' ? C.bad : C.ink;
+      text(left.toFixed(1), W - 16, mid, 30, col, 'right');
+      text('sec', W - 16, mid + 26, 11, 'rgba(27,27,27,0.55)', 'right', 700);
+    } else {
+      var sp = r ? r.speed : cfg['speed.start'];
+      var cap = r ? r.cap : cfg['speed.cap_start'];
+      text(Math.round(sp * 3.6) + '', W - 16, mid, 30, C.ink, 'right');
+      text('km/h · max ' + Math.round(cap * 3.6), W - 16, mid + 26, 11, 'rgba(27,27,27,0.55)', 'right', 700);
+    }
+    if (r && state === 'run') text('near ×' + r.nearMisses, 14, mid + 26, 11, 'rgba(27,27,27,0.55)', 'left', 700);
+  }
+
+  function addButton(label, x, y, w, h, fn, style) {
+    ctx.save();
+    ctx.fillStyle = style === 'primary' ? C.red : '#ffffff';
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+    roundRect(x + 3, y + 3, w, h, 10); ctx.fillStyle = C.ink; ctx.fill();
+    roundRect(x, y, w, h, 10); ctx.fillStyle = style === 'primary' ? C.red : '#ffffff'; ctx.fill(); ctx.stroke();
+    ctx.restore();
+    text(label, x + w / 2, y + h / 2 + 1, 14, style === 'primary' ? '#fff' : C.ink, 'center', 800);
+    buttons.push({ x: x, y: y, w: w, h: h, fn: fn });
+  }
+
+  function drawCenterCard(lines, sub) {
+    var cw = Math.min(W - 48, 320), chh = 64 + lines.length * 30 + (sub ? 22 : 0);
+    var x = W / 2 - cw / 2, y = L.cy - chh / 2;
+    ctx.save();
+    roundRect(x + 4, y + 4, cw, chh, 14); ctx.fillStyle = C.ink; ctx.fill();
+    roundRect(x, y, cw, chh, 14); ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fill();
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+    for (var i = 0; i < lines.length; i++) text(lines[i], W / 2, y + 40 + i * 30, i === 0 ? 24 : 16, C.ink, 'center', i === 0 ? 900 : 700);
+    if (sub) text(sub, W / 2, y + chh - 26, 12, 'rgba(27,27,27,0.6)', 'center', 600);
+    return { x: x, y: y, w: cw, h: chh };
+  }
+
+  function drawReady() {
+    var first = !LS.get('drifty.played');
+    var lines = ['Touch to start'];
+    if (first) lines.push('Hold = turn. Each touch turns', 'the other way. First one: right.');
+    var card = drawCenterCard(lines, best ? 'Best ' + Math.floor(best.dist) + ' m' : null);
+    drawMenuButtons(card.y + card.h + 18);
+  }
+
+  function drawMenuButtons(y) {
+    var bw = 120, gap = 10, n = 0, items = [];
+    items.push(['My runs', openSummary]);
+    if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
+    if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
+    items.push([camMode === 'follow_zoom' ? 'Cam: Follow' : 'Cam: Fixed', function () { camMode = camMode === 'fixed' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', camMode); cam = null; }]);
+    if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
+    items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
+    var total = items.length * bw + (items.length - 1) * gap;
+    if (total > W - 24) { bw = (W - 24 - (items.length - 1) * gap) / items.length; total = W - 24; }
+    var x = W / 2 - total / 2;
+    for (var i = 0; i < items.length; i++) addButton(items[i][0], x + i * (bw + gap), y, bw, 36, items[i][1]);
+    // version + config id, bottom
+    text(Sim.VERSION + ' · cfg ' + Sim.configHash(cfg) + (VARIANT === 'tune' && Object.keys(tuneOverrides).length ? ' · tuned' : ''), W / 2, H - Math.max(safeBottom, 8) - 2, 10, 'rgba(27,27,27,0.45)', 'center', 600);
+  }
+
+  function drawResult(now) {
+    LS.set('drifty.played', '1');
+    var s = lastRun;
+    var lines = [];
+    var head = s.end === 'finished' ? 'Finished!' : 'Crashed';
+    lines.push(head);
+    lines.push(Math.floor(s.dist) + ' m  ·  ' + s.secs.toFixed(1) + ' s');
+    if (newBest) lines.push('New best!');
+    else if (best) lines.push(Math.ceil(best.dist - s.dist) + ' m short of your best');
+    var ready = now - crashWall > retryLockMs();
+    var card = drawCenterCard(lines, ready ? 'Tap anywhere to retry' : ' ');
+    if (ready) drawMenuButtons(card.y + card.h + 18);
+  }
+
+  // ---------- haptics (Android only: iOS Safari has no vibration API) ----------
+  function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+  // ---------- sound: engine + tyre synthesised in code (placeholder) ----------
+  var audio = (function () {
+    var ac = null, master, eng1, eng2, engGain, engFilter, noiseSrc, tyreGain, tyreFilter;
+    var muted = LS.get('drifty.muted') === '1';
+    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
+    function init() {
+      var A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return;
+      ac = new A();
+      master = ac.createGain(); master.gain.value = muted ? 0 : 0.55; master.connect(ac.destination);
+      engFilter = ac.createBiquadFilter(); engFilter.type = 'lowpass'; engFilter.frequency.value = 900;
+      engGain = ac.createGain(); engGain.gain.value = 0;
+      eng1 = ac.createOscillator(); eng1.type = 'sawtooth';
+      eng2 = ac.createOscillator(); eng2.type = 'square'; eng2.detune.value = 9;
+      var g2 = ac.createGain(); g2.gain.value = 0.35;
+      eng1.connect(engFilter); eng2.connect(g2); g2.connect(engFilter); engFilter.connect(engGain); engGain.connect(master);
+      eng1.start(); eng2.start();
+      var buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      noiseSrc = ac.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
+      tyreFilter = ac.createBiquadFilter(); tyreFilter.type = 'bandpass'; tyreFilter.frequency.value = 1800; tyreFilter.Q.value = 6;
+      tyreGain = ac.createGain(); tyreGain.gain.value = 0;
+      noiseSrc.connect(tyreFilter); tyreFilter.connect(tyreGain); tyreGain.connect(master); noiseSrc.start();
+    }
+    function unlock() { try { if (!ac) init(); if (ac && ac.state === 'suspended') ac.resume(); } catch (e) {} }
+    function blip(freq, dur, type, vol, slideTo) {
+      if (!ac || muted) return;
+      var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(vol || 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+    }
+    return {
+      unlock: unlock,
+      muted: function () { return muted; },
+      toggle: function () { muted = !muted; LS.set('drifty.muted', muted ? '1' : '0'); if (master) master.gain.value = muted ? 0 : 0.55; },
+      suspend: function (hidden) { try { if (!ac) return; if (hidden) ac.suspend(); else ac.resume(); } catch (e) {} },
+      runStart: function () { if (!ac) return; engGain.gain.setTargetAtTime(0.16, ac.currentTime, 0.05); },
+      update: function (r) {
+        if (!ac) return;
+        var t = ac.currentTime, f = 38 + r.speed * 3.2;
+        eng1.frequency.setTargetAtTime(f, t, 0.04); eng2.frequency.setTargetAtTime(f * 0.5, t, 0.04);
+        engFilter.frequency.setTargetAtTime(500 + r.speed * 40, t, 0.05);
+        var slip = Math.min(1, Math.abs(r.slip) / 0.6);
+        tyreGain.gain.setTargetAtTime(slip > 0.12 ? slip * 0.22 : 0, t, 0.04);
+        tyreFilter.frequency.setTargetAtTime(1400 + slip * 900, t, 0.05);
+      },
+      crash: function () {
+        if (!ac) return;
+        engGain.gain.setTargetAtTime(0, ac.currentTime, 0.03); tyreGain.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+        blip(160, 0.35, 'square', 0.5, 40); blip(90, 0.25, 'sawtooth', 0.4, 30);
+      },
+      finish: function () {
+        if (!ac) return;
+        engGain.gain.setTargetAtTime(0, ac.currentTime, 0.1); tyreGain.gain.setTargetAtTime(0, ac.currentTime, 0.05);
+        blip(660, 0.15, 'triangle', 0.3); setTimeout(function () { blip(880, 0.3, 'triangle', 0.3); }, 140);
+      },
+      tink: function () { blip(1800, 0.12, 'sine', 0.12); },
+      near: function () { blip(1200, 0.08, 'triangle', 0.12, 2000); }
+    };
+  })();
+
+  // ---------- overlays: tuning panel + tester summary (DOM) ----------
+  var overlay = document.getElementById('overlay');
+  function panelOpen() { return !overlay.hidden; }
+  function closeOverlay() { overlay.hidden = true; overlay.innerHTML = ''; buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }
+  function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs || {}) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
+
+  function openPanel() {
+    overlay.innerHTML = ''; overlay.hidden = false;
+    var box = el('div', { class: 'panel scroll' });
+    box.appendChild(el('h2', null, 'Tuning <small>applies from the next run</small>'));
+    var modeRow = el('div', { class: 'row' });
+    modeRow.appendChild(el('label', null, 'run.end_mode'));
+    var sel = el('select');
+    ['timed60', 'endless'].forEach(function (m) { var o = el('option', { value: m }, m === 'timed60' ? 'timed60 · A Time Attack' : 'endless · B Endless Drift'); if (cfg['run.end_mode'] === m) o.selected = true; sel.appendChild(o); });
+    sel.onchange = function () { tuneOverrides['run.end_mode'] = sel.value; LS.setJSON('drifty.tune', tuneOverrides); };
+    modeRow.appendChild(sel); box.appendChild(modeRow);
+    Sim.TUNING.forEach(function (t) {
+      var key = t[0], row = el('div', { class: 'row' });
+      var lab = el('label', null, key + (key in tuneOverrides ? ' •' : ''));
+      var show = function (v) { return key === 'speed.cap_ceiling' && !(v > 0) ? 'none' : String(v); };
+      var val = el('span', { class: 'val' }, show(cfg[key]));
+      var inp = el('input', { type: 'range', min: t[1], max: t[2], step: t[3], value: cfg[key] == null ? 0 : cfg[key] });
+      inp.oninput = function () { var v = +inp.value; val.textContent = show(v); tuneOverrides[key] = v; LS.setJSON('drifty.tune', tuneOverrides); lab.textContent = key + ' •'; };
+      row.appendChild(lab); row.appendChild(val); row.appendChild(inp); box.appendChild(row);
+    });
+    var bar = el('div', { class: 'bar' });
+    var copy = el('button', null, 'Copy values');
+    copy.onclick = function () { buildConfig(); copyText(JSON.stringify(Object.assign({ cfg: Sim.configHash(cfg) }, tuneOverrides), null, 1), copy); };
+    var reset = el('button', null, 'Reset to config.json');
+    reset.onclick = function () { tuneOverrides = {}; LS.setJSON('drifty.tune', {}); closeOverlay(); openPanel(); };
+    var done = el('button', { class: 'primary' }, 'Done');
+    done.onclick = closeOverlay;
+    bar.appendChild(copy); bar.appendChild(reset); bar.appendChild(done);
+    box.appendChild(bar);
+    overlay.appendChild(box);
+  }
+
+  function copyText(s, btn) {
+    var ok = function () { var t = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = t; }, 1200); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(ok, function () { prompt('Copy:', s); });
+    else prompt('Copy:', s);
+  }
+
+  function median(a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); var m = Math.floor(b.length / 2); return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
+
+  function statsFor(logs, m) {
+    var rs = logs.filter(function (l) { return l.mode === m; });
+    if (!rs.length) return null;
+    var first10 = rs.slice(0, 10);
+    var d = rs.map(function (l) { return l.dist; });
+    var retry = rs.map(function (l) { return l.retryMs; }).filter(function (x) { return x != null && x < 60000; });
+    return {
+      runs: rs.length,
+      first: rs[0].dist, firstSecs: rs[0].secs,
+      med10: median(first10.map(function (l) { return l.dist; })),
+      med: median(d), best: Math.max.apply(null, d), worst: Math.min.apply(null, d),
+      medSecs: median(rs.map(function (l) { return l.secs; })),
+      under5: Math.round(100 * rs.filter(function (l) { return l.secs < 5; }).length / rs.length),
+      retry: retry.length ? median(retry) / 1000 : null,
+      finished: rs.filter(function (l) { return l.end === 'finished'; }).length
+    };
+  }
+
+  function summaryText(name) {
+    var logs = LS.getJSON(LOG_KEY, []);
+    var out = ['Drifty Car prototype — tester summary', 'Tester: ' + (name || '?') + ' · ' + new Date().toLocaleString(), 'Build: ' + Sim.VERSION + ' · link: ' + VARIANT, ''];
+    [['timed60', 'A · Time Attack (60 s)'], ['endless', 'B · Endless Drift']].forEach(function (p) {
+      var s = statsFor(logs, p[0]);
+      if (!s) { out.push(p[1] + ': not played'); return; }
+      out.push(p[1] + ': ' + s.runs + ' runs');
+      out.push('  first run: ' + s.first.toFixed(0) + ' m in ' + s.firstSecs.toFixed(1) + ' s');
+      out.push('  median (first 10): ' + s.med10.toFixed(0) + ' m · median all: ' + s.med.toFixed(0) + ' m in ' + s.medSecs.toFixed(1) + ' s');
+      out.push('  best: ' + s.best.toFixed(0) + ' m · spread best/median: ' + (s.med > 0 ? (s.best / s.med).toFixed(2) : '-') + '×');
+      out.push('  retry (crash → next run), median: ' + (s.retry != null ? s.retry.toFixed(2) + ' s' : '-'));
+      out.push('  runs under 5 s: ' + s.under5 + '%' + (p[0] === 'timed60' ? ' · finished 60 s: ' + s.finished : ''));
+    });
+    return out.join('\n');
+  }
+
+  function openSummary() {
+    overlay.innerHTML = ''; overlay.hidden = false;
+    var box = el('div', { class: 'panel scroll' });
+    box.appendChild(el('h2', null, 'Tester summary'));
+    var name = el('input', { type: 'text', placeholder: 'Your first name', value: LS.get('drifty.tester') || '', class: 'name' });
+    name.oninput = function () { LS.set('drifty.tester', name.value); pre.textContent = summaryText(name.value); };
+    box.appendChild(name);
+    var pre = el('pre', null); pre.textContent = summaryText(name.value);
+    box.appendChild(pre);
+    var bar = el('div', { class: 'bar' });
+    var send = el('button', { class: 'primary' }, 'Send');
+    send.onclick = function () { shareLogs(name.value, send); };
+    var clear = el('button', null, 'Clear my runs');
+    clear.onclick = function () {
+      if (confirm('Delete all runs and bests on this phone? Do this only before a new tester starts.')) {
+        LS.del(LOG_KEY);
+        ['timed60', 'endless'].forEach(function (m) { for (var k in localStorage) if (k.indexOf('drifty.best.' + m) === 0) LS.del(k); });
+        LS.del('drifty.played');
+        pre.textContent = summaryText(name.value);
+      }
+    };
+    var done = el('button', null, 'Close');
+    done.onclick = closeOverlay;
+    bar.appendChild(send); bar.appendChild(clear); bar.appendChild(done);
+    box.appendChild(bar);
+    overlay.appendChild(box);
+  }
+
+  function shareLogs(name, btn) {
+    var textS = summaryText(name);
+    var payload = JSON.stringify({ tester: name, ua: navigator.userAgent, at: new Date().toISOString(), build: Sim.VERSION, runs: LS.getJSON(LOG_KEY, []) });
+    var fname = 'drifty-runs-' + (name || 'tester').replace(/[^A-Za-z0-9]+/g, '-') + '.json';
+    try {
+      var file = new File([payload], fname, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], text: textS, title: 'Drifty Car test' }).catch(function () {});
+        return;
+      }
+    } catch (e) {}
+    if (navigator.share) { navigator.share({ text: textS + '\n\n' + payload, title: 'Drifty Car test' }).catch(function () {}); return; }
+    copyText(textS + '\n\n' + payload, btn);
+  }
+
+  // ---------- boot ----------
+  window.addEventListener('resize', function () { if (cfg) layout(); });
+  window.addEventListener('orientationchange', function () { setTimeout(function () { if (cfg) layout(); }, 200); });
+
+  window.__drifty = { openSummary: function () { openSummary(); }, openPanel: function () { openPanel(); }, state: function () { return state; } };
+  function boot() {
+    buildConfig(); loadBest(); layout();
+    requestAnimationFrame(frame);
+  }
+  fetch(BASE + 'config.json', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .catch(function () { return null; })
+    .then(function (j) { remoteCfg = j && j.values ? j.values : j; boot(); });
+})();
+
+</script>
+</body>
+</html>

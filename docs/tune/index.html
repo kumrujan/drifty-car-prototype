@@ -56,7 +56,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
 
   var HZ = 60;
   var DT = 1 / HZ;
-  var VERSION = 'proto-0.4';
+  var VERSION = 'proto-0.5-next';
   var SIM_VERSION = 'sim-proto-0.4'; // bumped on any change that can change a replay
 
   // Every gameplay value lives here and can be overridden by config.json (remote config)
@@ -89,7 +89,13 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     'car.hitbox_scale': 0.85,           // capsule smaller than the sprite = forgiving
     'nearmiss.gap': 1.0,                // m from the wall, no contact
     'nearmiss.min_time': 0.3,           // s inside the gap to count
-    'skid.min_angle': 5                 // deg of slide before skid marks are drawn (visual only)
+    'skid.min_angle': 5,                // deg of slide before skid marks are drawn (visual only)
+    // Camera test (02 game-design-tuning §1, 23 Dec). Drawing only: not replay-critical.
+    'cam.mode': 'fixed',                // 'fixed' | 'follow_zoom' (the start-screen button overrides it per phone)
+    'cam.zoom_start': 1.3,              // zoom at the run start
+    'cam.zoom_full_at': 35,             // m/s: the whole arena is back on screen at this speed
+    'cam.min_visible': 0.7,             // share of the arena that's always on screen (caps the zoom)
+    'cam.lead_s': 0.25                  // s of look-ahead in the direction of travel
   };
 
   // Slider panel metadata: [key, min, max, step]
@@ -117,7 +123,11 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     ['start.y_frac', 0, 0.9, 0.01],
     ['nearmiss.gap', 0.2, 2.5, 0.05],
     ['nearmiss.min_time', 0, 1, 0.05],
-    ['run.start_touch_steers', 0, 1, 1]
+    ['run.start_touch_steers', 0, 1, 1],
+    ['cam.zoom_start', 1, 1.6, 0.05],
+    ['cam.zoom_full_at', 20, 50, 1],
+    ['cam.min_visible', 0.5, 1, 0.05],
+    ['cam.lead_s', 0, 0.6, 0.05]
   ];
 
   // Keys whose values must stay identical between client and any future server-side replay check.
@@ -125,7 +135,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
   var REPLAY_CRITICAL = DEFAULTS_KEYS_EXCEPT(['skid.min_angle']);
   function DEFAULTS_KEYS_EXCEPT(skip) {
     var out = [];
-    for (var k in DEFAULTS) if (skip.indexOf(k) < 0) out.push(k);
+    for (var k in DEFAULTS) if (skip.indexOf(k) < 0 && k.indexOf('cam.') !== 0) out.push(k); // camera = drawing only
     return out;
   }
 
@@ -195,9 +205,194 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     return { d: inside ? d : -d, cx: c[0], cy: c[1] };
   }
 
-  function createRun(cfgIn, seed) {
+  // ---------------------------------------------------------------------------------------------
+  // Polygon arenas (Daily shapes, 02 game-design-tuning §6): a superellipse outer wall with an
+  // optional egg taper, plus 0–2 circular islands (holes). Built once per arena; collision is the
+  // nearest polygon edge (exact up to POLY_RANGE m; farther distances are reported as POLY_RANGE,
+  // which no rule needs: near miss 1 m, wall glow 3 m). Inside/outside is an even-odd ray test,
+  // so islands are holes. Classic without islands keeps the analytic ellipse above.
+  // Note: shape building uses Math.cos/pow; the production sim.ts uses its own deterministic maths.
+  var POLY_OUTER = 256, POLY_ISLAND = 64, POLY_CELL = 2, POLY_RANGE = 6;
+
+  function superellipsePoint(t, a, b, n, egg) {
+    var c = Math.cos(t), s = Math.sin(t), e = 2 / n;
+    var y = b * (s < 0 ? -1 : 1) * Math.pow(Math.abs(s), e);
+    var x = a * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), e);
+    return [x * (1 + egg * (y / b)), y];   // egg > 0: the bottom (start) end is wider, the top end tighter
+  }
+
+  // Outer wall points, evenly spaced by arc length (so every edge is about the same length).
+  function outerPoints(shape) {
+    var a = shape.w / 2, b = shape.h / 2, n = shape.n || 2, egg = shape.egg || 0, M = 4096;
+    var dense = [], cum = [0];
+    for (var i = 0; i < M; i++) dense.push(superellipsePoint((2 * Math.PI * i) / M, a, b, n, egg));
+    for (i = 1; i <= M; i++) {
+      var p = dense[i - 1], q = dense[i % M];
+      cum.push(cum[i - 1] + Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1])));
+    }
+    var out = [], j = 0, total = cum[M];
+    for (i = 0; i < POLY_OUTER; i++) {
+      var target = (total * i) / POLY_OUTER;
+      while (cum[j + 1] < target) j++;
+      var f = (target - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+      var p0 = dense[j], p1 = dense[(j + 1) % M];
+      out.push([p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f]);
+    }
+    return out;
+  }
+
+  function ringArea(pts) {
+    var s = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i], q = pts[(i + 1) % pts.length];
+      s += p[0] * q[1] - q[0] * p[1];
+    }
+    return s / 2;
+  }
+
+  // arena = { shape: {type:'superellipse'|'ellipse', w, h, n, egg}, islands: [{x, y, r}] }
+  function buildArena(arena) {
+    var shape = arena.shape || arena, islands = arena.islands || [];
+    var outer = outerPoints(shape);
+    if (ringArea(outer) < 0) outer.reverse();            // interior on the left of every outer edge
+    var rings = [outer];
+    for (var k = 0; k < islands.length; k++) {
+      var is = islands[k], ring = [];
+      for (var i = 0; i < POLY_ISLAND; i++) {
+        var t = (2 * Math.PI * i) / POLY_ISLAND;
+        ring.push([is.x + is.r * Math.cos(t), is.y + is.r * Math.sin(t)]);
+      }
+      if (ringArea(ring) > 0) ring.reverse();            // holes wind the other way
+      rings.push(ring);
+    }
+    var E = [];                                          // [ax, ay, bx, by]
+    rings.forEach(function (rg) {
+      for (var i = 0; i < rg.length; i++) { var p = rg[i], q = rg[(i + 1) % rg.length]; E.push([p[0], p[1], q[0], q[1]]); }
+    });
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    outer.forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
+    var pad = POLY_RANGE + POLY_CELL;
+    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    var cols = Math.ceil((maxX - minX) / POLY_CELL), rows = Math.ceil((maxY - minY) / POLY_CELL);
+    var reach = POLY_RANGE + POLY_CELL * Math.SQRT1_2;   // any edge within POLY_RANGE of a point in the cell
+    var cells = new Array(cols * rows), rowEdges = new Array(rows);
+    for (var ry = 0; ry < rows; ry++) {
+      var y0 = minY + ry * POLY_CELL, y1 = y0 + POLY_CELL, re = [];
+      for (var e = 0; e < E.length; e++) {
+        var lo = Math.min(E[e][1], E[e][3]), hi = Math.max(E[e][1], E[e][3]);
+        if (hi >= y0 && lo <= y1) re.push(e);
+      }
+      rowEdges[ry] = re;
+      for (var cx = 0; cx < cols; cx++) {
+        var mx = minX + (cx + 0.5) * POLY_CELL, my = y0 + 0.5 * POLY_CELL, list = [];
+        for (e = 0; e < E.length; e++) if (segDist(mx, my, E[e]).d <= reach) list.push(e);
+        cells[ry * cols + cx] = list;
+      }
+    }
+    // Far from the walls: a 1 m distance field (exact at its nodes, bilinear in between). Only used
+    // beyond POLY_RANGE, where no rule needs centimetres, so the bot keeps its sense of "room".
+    var fc = Math.ceil(maxX - minX) + 1, fr = Math.ceil(maxY - minY) + 1, field = new Float64Array(fc * fr);
+    for (var fy = 0; fy < fr; fy++) for (var fx = 0; fx < fc; fx++) {
+      var best = Infinity, px = minX + fx, py = minY + fy;
+      for (e = 0; e < E.length; e++) { var dd = segDist(px, py, E[e]).d; if (dd < best) best = dd; }
+      field[fy * fc + fx] = best;
+    }
+    var a = shape.w / 2, b = shape.h / 2;
+    return { E: E, cells: cells, rowEdges: rowEdges, cols: cols, rows: rows, minX: minX, minY: minY,
+      field: field, fc: fc, fr: fr,
+      outer: outer, holes: rings.slice(1), a: a, b: b, shape: shape, islands: islands };
+  }
+
+  function segDist(px, py, e) {
+    var dx = e[2] - e[0], dy = e[3] - e[1], l2 = dx * dx + dy * dy;
+    var t = l2 > 0 ? ((px - e[0]) * dx + (py - e[1]) * dy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    var cx = e[0] + dx * t, cy = e[1] + dy * t, ex = px - cx, ey = py - cy;
+    return { d: Math.sqrt(ex * ex + ey * ey), cx: cx, cy: cy };
+  }
+
+  function polyInside(P, px, py) {
+    var ry = Math.floor((py - P.minY) / POLY_CELL);
+    if (ry < 0 || ry >= P.rows) return false;
+    var list = P.rowEdges[ry], inside = false;
+    for (var i = 0; i < list.length; i++) {
+      var e = P.E[list[i]];
+      if ((e[1] > py) !== (e[3] > py) && px < e[0] + ((py - e[1]) * (e[2] - e[0])) / (e[3] - e[1])) inside = !inside;
+    }
+    return inside;
+  }
+
+  // Signed distance to the nearest wall of a polygon arena: positive inside.
+  function polyDistance(P, px, py) {
+    var inside = polyInside(P, px, py);
+    var cx = Math.floor((px - P.minX) / POLY_CELL), ry = Math.floor((py - P.minY) / POLY_CELL);
+    var best = POLY_RANGE, bx = px, by = py;
+    if (cx >= 0 && cx < P.cols && ry >= 0 && ry < P.rows) {
+      var list = P.cells[ry * P.cols + cx];
+      for (var i = 0; i < list.length; i++) {
+        var s = segDist(px, py, P.E[list[i]]);
+        if (s.d < best) { best = s.d; bx = s.cx; by = s.cy; }
+      }
+    }
+    if (best >= POLY_RANGE) {
+      var gx = Math.min(P.fc - 1.000001, Math.max(0, px - P.minX)), gy = Math.min(P.fr - 1.000001, Math.max(0, py - P.minY));
+      var ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, F = P.field, w = P.fc;
+      best = (F[iy * w + ix] * (1 - tx) + F[iy * w + ix + 1] * tx) * (1 - ty) +
+             (F[(iy + 1) * w + ix] * (1 - tx) + F[(iy + 1) * w + ix + 1] * tx) * ty;
+      if (best < POLY_RANGE) best = POLY_RANGE;          // never closer than the exact check allows
+    }
+    return { d: inside ? best : -best, cx: bx, cy: by };
+  }
+
+  // Shape checks from 02's Daily spec §6.1 (geometry only; the bot check is in tools/bot.js).
+  function arenaChecks(P, cfg) {
+    var o = P.outer, N = o.length, minR = Infinity, k = 4;
+    for (var i = 0; i < N; i++) {                        // circumradius through points k apart
+      var p = o[(i - k + N) % N], q = o[i], s = o[(i + k) % N];
+      var A = Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]));
+      var B = Math.sqrt((s[0] - q[0]) * (s[0] - q[0]) + (s[1] - q[1]) * (s[1] - q[1]));
+      var C = Math.sqrt((s[0] - p[0]) * (s[0] - p[0]) + (s[1] - p[1]) * (s[1] - p[1]));
+      var cross = Math.abs((q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]));
+      if (cross > 1e-9) minR = Math.min(minR, (A * B * C) / (2 * cross));
+    }
+    var area = Math.abs(ringArea(o));
+    P.holes.forEach(function (h) { area -= Math.abs(ringArea(h)); });
+    var cw = cfg['arena.classic.width'], ch = cfg['arena.classic.height'];
+    var classicArea = Math.PI * (cw / 2) * (ch / 2);
+    var sh = P.shape, n = sh.n || 2, egg = sh.egg || 0;
+    var notCopy = n >= 2.2 || Math.abs(sh.w / sh.h - cw / ch) / (cw / ch) >= 0.04 || egg >= 0.05;
+    var islandGap = Infinity;
+    P.islands.forEach(function (is, j) {
+      var wall = Infinity;
+      for (var e = 0; e < POLY_OUTER; e++) wall = Math.min(wall, segDist(is.x, is.y, P.E[e]).d);
+      islandGap = Math.min(islandGap, wall - is.r);
+      P.islands.forEach(function (o2, m) {
+        if (m > j) islandGap = Math.min(islandGap, Math.sqrt((is.x - o2.x) * (is.x - o2.x) + (is.y - o2.y) * (is.y - o2.y)) - is.r - o2.r);
+      });
+    });
+    return {
+      minCurveR: minR, areaRatio: area / classicArea, notCopy: notCopy,
+      islandGap: P.islands.length ? islandGap : null,
+      ok: minR >= 14 && Math.abs(area / classicArea - 1) <= 0.10 && notCopy && (!P.islands.length || islandGap >= 14)
+    };
+  }
+
+  function isClassicArena(arena) {
+    if (!arena) return true;
+    var sh = arena.shape || arena;
+    return (!arena.islands || !arena.islands.length) && (sh.type === 'ellipse' || !sh.type);
+  }
+
+  function createRun(cfgIn, seed, arena) {
     var cfg = mergeConfig(cfgIn);
     var a = cfg['arena.classic.width'] / 2, b = cfg['arena.classic.height'] / 2;
+    var poly = null;
+    if (!isClassicArena(arena)) {
+      poly = arena.E ? arena : buildArena(arena);        // accept a prebuilt arena (fast for batches)
+      a = poly.a; b = poly.b;
+    } else if (arena && (arena.shape || arena).w) {      // {type:'ellipse', w, h}: analytic, any size
+      a = (arena.shape || arena).w / 2; b = (arena.shape || arena).h / 2;
+    }
     var timed = cfg['run.end_mode'] === 'timed60';
     var r = {
       version: VERSION,
@@ -205,7 +400,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
       cfgHash: configHash(cfg),
       seed: seed >>> 0,
       mode: timed ? 'timed60' : 'endless',
-      a: a, b: b,
+      a: a, b: b, poly: poly,
       tick: 0,
       x: 0, y: b * cfg['start.y_frac'],
       heading: 0, velAngle: 0, slip: 0,
@@ -239,7 +434,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     var best = Infinity, bx = 0, by = 0;
     for (var i = 0; i < n; i++) {
       var o = n === 1 ? 0 : -half + (2 * half * i) / (n - 1);
-      var w = wallDistance(r.x + fx * o, r.y + fy * o, r.a, r.b);
+      var w = r.poly ? polyDistance(r.poly, r.x + fx * o, r.y + fy * o) : wallDistance(r.x + fx * o, r.y + fy * o, r.a, r.b);
       var cl = w.d - rad;
       if (cl < best) { best = cl; bx = w.cx; by = w.cy; }
     }
@@ -333,8 +528,8 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
   }
 
   // Replay a logged run from its config, seed and input log.
-  function replay(cfg, seed, inputs, maxTicks) {
-    var r = createRun(cfg, seed);
+  function replay(cfg, seed, inputs, maxTicks, arena) {
+    var r = createRun(cfg, seed, arena);
     var held = false, i = 0, limit = maxTicks || 60 * 60 * 30;
     while (!r.over && r.tick < limit) {
       while (i < inputs.length && inputs[i][0] === r.tick) {
@@ -377,7 +572,8 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     mergeConfig: mergeConfig, configHash: configHash, rng: rng,
     createRun: createRun, step: step, ignoreNextTouch: ignoreNextTouch,
     replay: replay, summary: summary, unpackInputs: unpackInputs,
-    clearance: clearance, wallDistance: wallDistance, cloneRun: cloneRun
+    clearance: clearance, wallDistance: wallDistance, cloneRun: cloneRun,
+    buildArena: buildArena, polyDistance: polyDistance, arenaChecks: arenaChecks
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Sim;
   else root.Sim = Sim;
@@ -584,6 +780,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     s.at = new Date().toISOString();
     s.variant = VARIANT;
     s.car = sprites[carVariant] ? carVariant : 'drawn';
+    s.cam = camMode;
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -684,8 +881,53 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
   });
 
   // ---------- rendering ----------
+  // ---------- camera test: fixed (default) or follow_zoom (02 §1, 23 Dec). Drawing only. ----------
+  var camMode = (function () {
+    var m = /[?&]cam=(fixed|follow)/.exec(location.search);
+    if (m) { var v = m[1] === 'follow' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', v); return v; }
+    return LS.get('drifty.cam') || 'fixed';
+  })();
+  var cam = null; // { x, y, z } smoothed
+
+  function cameraFor(r, x, y) {
+    var c = cfg, bw = 2 * (L.a + L.wallM), bh = 2 * (L.b + L.wallM);
+    var top = L.box.y, vw = W / L.ppm, vh = (H - Math.max(safeBottom, 8) - (L.hudTop + L.hudH)) / L.ppm;
+    var span = Math.max(1, c['cam.zoom_full_at'] - c['speed.start']);
+    var u = Math.min(1, Math.max(0, ((r ? r.speed : c['speed.start']) - c['speed.start']) / span));
+    var z = c['cam.zoom_start'] + (1 - c['cam.zoom_start']) * u;
+    // Cap the zoom so at least cam.min_visible of the arena is always on screen.
+    for (var k = 0; k < 40 && z > 1; k++) {
+      var frac = Math.min(1, vw / z / bw) * Math.min(1, vh / z / bh);
+      if (frac >= c['cam.min_visible']) break;
+      z -= 0.01;
+    }
+    z = Math.max(1, z);
+    // Look ahead: cam.lead_s alone (~5 m) can't keep the wall ahead on screen, so the view also
+    // shifts by up to 45% of its half-height toward the direction of travel (02 to tune).
+    var lead = Math.max(c['cam.lead_s'] * (r ? r.speed : 0), 0.45 * (vh / z) / 2);
+    var fx = x + (r ? Math.sin(r.velAngle) * lead : 0), fy = y + (r ? -Math.cos(r.velAngle) * lead : 0);
+    var hw = Math.max(0, bw / 2 - vw / z / 2), hh = Math.max(0, bh / 2 - vh / z / 2);
+    fx = Math.min(hw, Math.max(-hw, fx)); fy = Math.min(hh, Math.max(-hh, fy));   // never show past the walls
+    return { x: fx, y: fy, z: z };
+  }
+
+  function applyCamera(alpha, r) {
+    if (camMode !== 'follow_zoom' || !r || state === 'ready') { cam = null; return; }
+    var x = r.x, y = r.y;
+    if (state === 'run' && prev) { x = prev.x + (r.x - prev.x) * alpha; y = prev.y + (r.y - prev.y) * alpha; }
+    var top = L.hudTop + L.hudH, bottom = H - Math.max(safeBottom, 8) - 8;
+    ctx.beginPath(); ctx.rect(0, top, W, bottom - top); ctx.clip();   // the HUD band never covers the arena
+    var t = cameraFor(r, x, y);
+    if (!cam) cam = t;
+    else { cam.x += (t.x - cam.x) * 0.18; cam.y += (t.y - cam.y) * 0.18; cam.z += (t.z - cam.z) * 0.1; }
+    ctx.translate(L.cx, L.cy); ctx.scale(cam.z, cam.z); ctx.translate(-(L.cx + cam.x * L.ppm), -(L.cy + cam.y * L.ppm));
+  }
+
   function render(alpha, now) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (camMode === 'follow_zoom' && run && state !== 'ready') { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, W, H); }
+    ctx.save();
+    applyCamera(alpha, run);
     ctx.drawImage(staticLayer, 0, 0, W, H);
     ctx.drawImage(skidLayer, L.box.x, L.box.y, L.box.w, L.box.h);
 
@@ -711,6 +953,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     } else {
       drawCar(0, L.b * cfg['start.y_frac'], 0, false, 1, false);
     }
+    ctx.restore();
     drawHud(now);
     buttons = [];
     if (state === 'ready') drawReady();
@@ -877,6 +1120,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     items.push(['My runs', openSummary]);
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
+    items.push([camMode === 'follow_zoom' ? 'Cam: Follow' : 'Cam: Fixed', function () { camMode = camMode === 'fixed' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', camMode); cam = null; }]);
     if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     var total = items.length * bw + (items.length - 1) * gap;
