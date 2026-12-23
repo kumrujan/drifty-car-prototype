@@ -1,0 +1,304 @@
+{
+  "tool": "bot.js --shape",
+  "sim": "sim-proto-0.4",
+  "config": "f0fcb7e3",
+  "runs": 200,
+  "classic": {
+    "bot_median_m": 164,
+    "analytic_median_m": 164,
+    "p95_s": 21
+  },
+  "results": [
+    {
+      "name": "calm-oval n2.2",
+      "shape": {
+        "type": "superellipse",
+        "w": 50,
+        "h": 96,
+        "n": 2.2,
+        "egg": 0
+      },
+      "islands": [],
+      "geometry": {
+        "min_curve_r_m": 16.3,
+        "area_ratio": 1.035,
+        "not_a_copy": true,
+        "island_gap_m": null
+      },
+      "check": {
+        "bot_median_m": 154,
+        "classic_ratio": 0.939,
+        "p95_s": 24,
+        "max_s": 24,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.4,
+        "no_input_s": 3.9
+      },
+      "pass": true,
+      "fails": []
+    },
+    {
+      "name": "wider 54x92 n2.4",
+      "shape": {
+        "type": "superellipse",
+        "w": 54,
+        "h": 92,
+        "n": 2.4,
+        "egg": 0
+      },
+      "islands": [],
+      "geometry": {
+        "min_curve_r_m": 19.2,
+        "area_ratio": 1.101,
+        "not_a_copy": true,
+        "island_gap_m": null
+      },
+      "check": {
+        "bot_median_m": 201,
+        "classic_ratio": 1.22,
+        "p95_s": 36,
+        "max_s": 36,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.3,
+        "no_input_s": 3.8
+      },
+      "pass": false,
+      "fails": [
+        "area±10%",
+        "median±8%"
+      ]
+    },
+    {
+      "name": "narrow 45x102 n2.4",
+      "shape": {
+        "type": "superellipse",
+        "w": 45,
+        "h": 102,
+        "n": 2.4,
+        "egg": 0
+      },
+      "islands": [],
+      "geometry": {
+        "min_curve_r_m": 13.9,
+        "area_ratio": 1.017,
+        "not_a_copy": true,
+        "island_gap_m": null
+      },
+      "check": {
+        "bot_median_m": 154,
+        "classic_ratio": 0.936,
+        "p95_s": 8,
+        "max_s": 8,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.5,
+        "no_input_s": 4.2
+      },
+      "pass": false,
+      "fails": [
+        "curve<14m"
+      ]
+    },
+    {
+      "name": "stadium n3.0",
+      "shape": {
+        "type": "superellipse",
+        "w": 48,
+        "h": 92,
+        "n": 3,
+        "egg": 0
+      },
+      "islands": [],
+      "geometry": {
+        "min_curve_r_m": 14.6,
+        "area_ratio": 1.035,
+        "not_a_copy": true,
+        "island_gap_m": null
+      },
+      "check": {
+        "bot_median_m": 136,
+        "classic_ratio": 0.827,
+        "p95_s": 12,
+        "max_s": 12,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.4,
+        "no_input_s": 3.8
+      },
+      "pass": false,
+      "fails": [
+        "median±8%"
+      ]
+    },
+    {
+      "name": "boxy n3.5",
+      "shape": {
+        "type": "superellipse",
+        "w": 46,
+        "h": 88,
+        "n": 3.5,
+        "egg": 0
+      },
+      "islands": [],
+      "geometry": {
+        "min_curve_r_m": 12.4,
+        "area_ratio": 0.976,
+        "not_a_copy": true,
+        "island_gap_m": null
+      },
+      "check": {
+        "bot_median_m": 128,
+        "classic_ratio": 0.776,
+        "p95_s": 18,
+        "max_s": 18,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.3,
+        "no_input_s": 3.6
+      },
+      "pass": false,
+      "fails": [
+        "curve<14m",
+        "median±8%"
+      ]
+    },
+    {
+      "name": "egg 0.10 n2.4",
+      "shape": {
+        "type": "superellipse",
+        "w": 50,
+        "h": 94,
+        "n": 2.4,
+        "egg": 0.1
+      },
+      "islands": [],
+      "geometry": {
+        "min_curve_r_m": 15,
+        "area_ratio": 1.041,
+        "not_a_copy": true,
+        "island_gap_m": null
+      },
+      "check": {
+        "bot_median_m": 222,
+        "classic_ratio": 1.351,
+        "p95_s": 28,
+        "max_s": 28,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.3,
+        "no_input_s": 3.8
+      },
+      "pass": false,
+      "fails": [
+        "median±8%"
+      ]
+    },
+    {
+      "name": "egg 0.15 n2.0",
+      "shape": {
+        "type": "superellipse",
+        "w": 50,
+        "h": 96,
+        "n": 2,
+        "egg": 0.15
+      },
+      "islands": [],
+      "geometry": {
+        "min_curve_r_m": 9.8,
+        "area_ratio": 1,
+        "not_a_copy": true,
+        "island_gap_m": null
+      },
+      "check": {
+        "bot_median_m": 228,
+        "classic_ratio": 1.384,
+        "p95_s": 30,
+        "max_s": 30,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.3,
+        "no_input_s": 3.9
+      },
+      "pass": false,
+      "fails": [
+        "curve<14m",
+        "median±8%"
+      ]
+    },
+    {
+      "name": "1 island r5 (02 example)",
+      "shape": {
+        "type": "superellipse",
+        "w": 48,
+        "h": 98,
+        "n": 2.6,
+        "egg": 0.04
+      },
+      "islands": [
+        {
+          "x": 0,
+          "y": -20,
+          "r": 5
+        }
+      ],
+      "geometry": {
+        "min_curve_r_m": 14.9,
+        "area_ratio": 1.045,
+        "not_a_copy": true,
+        "island_gap_m": 17.4
+      },
+      "check": {
+        "bot_median_m": 69,
+        "classic_ratio": 0.422,
+        "p95_s": 8,
+        "max_s": 8,
+        "capped_at_5min": 0,
+        "hold_forever_s": 6.5,
+        "no_input_s": 2.4
+      },
+      "pass": false,
+      "fails": [
+        "median±8%",
+        "spawn<3s"
+      ]
+    },
+    {
+      "name": "2 islands r4",
+      "shape": {
+        "type": "superellipse",
+        "w": 50,
+        "h": 100,
+        "n": 2.6,
+        "egg": 0
+      },
+      "islands": [
+        {
+          "x": 0,
+          "y": -24,
+          "r": 4
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "r": 4
+        }
+      ],
+      "geometry": {
+        "min_curve_r_m": 16.3,
+        "area_ratio": 1.106,
+        "not_a_copy": true,
+        "island_gap_m": 18
+      },
+      "check": {
+        "bot_median_m": 54,
+        "classic_ratio": 0.328,
+        "p95_s": 3,
+        "max_s": 3,
+        "capped_at_5min": 0,
+        "hold_forever_s": 4,
+        "no_input_s": 1.4
+      },
+      "pass": false,
+      "fails": [
+        "area±10%",
+        "median±8%",
+        "spawn<3s"
+      ]
+    }
+  ]
+}

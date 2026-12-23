@@ -1,0 +1,36 @@
+# Nightly bot squad (02 game-design-tuning §7). Runs on the live config.json; results go to the
+# "bot-reports" branch as JSON, and Claude writes the 1-page summary from them. Free on a public repo.
+name: nightly-squad
+on:
+  schedule:
+    - cron: '17 1 * * *'   # 04:17 Istanbul
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  squad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Fetch last night's report
+        run: |
+          git fetch origin bot-reports || true
+          mkdir -p out
+          git show origin/bot-reports:latest.json > out/prev.json 2>/dev/null || true
+      - name: Run the squad
+        run: |
+          node tools/squad.js --runs 20 --json out/latest.json --prev out/prev.json
+          node tools/bot.js 24
+      - name: Commit the report
+        run: |
+          D=$(date -u +%F)
+          git config user.name "drifty-bot"; git config user.email "drifty-bot@users.noreply.github.com"
+          git checkout --orphan bot-reports-tmp
+          git rm -rf --cached . > /dev/null
+          git fetch origin bot-reports && git checkout origin/bot-reports -- . 2>/dev/null || true
+          cp out/latest.json latest.json; mkdir -p daily; cp out/latest.json daily/$D.json
+          git add latest.json daily/$D.json
+          git commit -m "bot squad $D" && git push origin HEAD:bot-reports

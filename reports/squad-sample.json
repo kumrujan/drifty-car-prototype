@@ -1,0 +1,109 @@
+{
+  "tool": "squad.js",
+  "sim": "sim-proto-0.4",
+  "config": "f0fcb7e3",
+  "profiles": 50,
+  "runs_per_profile": 10,
+  "bands": {
+    "Nervous beginner": {
+      "runs": 100,
+      "median_m": 80,
+      "p90_m": 108,
+      "max_m": 109,
+      "median_s": 3.9,
+      "p90_s": 6.4,
+      "max_s": 6.4,
+      "near_per_run": 0,
+      "rewind_eligible": 0
+    },
+    "Casual": {
+      "runs": 100,
+      "median_m": 81,
+      "p90_m": 107,
+      "max_m": 108,
+      "median_s": 4,
+      "p90_s": 6.3,
+      "max_s": 6.4,
+      "near_per_run": 0,
+      "rewind_eligible": 0
+    },
+    "Learning": {
+      "runs": 100,
+      "median_m": 82,
+      "p90_m": 113,
+      "max_m": 257,
+      "median_s": 4,
+      "p90_s": 6.4,
+      "max_s": 13.6,
+      "near_per_run": 0.04,
+      "rewind_eligible": 0.02
+    },
+    "Competent": {
+      "runs": 80,
+      "median_m": 114,
+      "p90_m": 400,
+      "max_m": 724,
+      "median_s": 6.6,
+      "p90_s": 20.2,
+      "max_s": 35.3,
+      "near_per_run": 0.06,
+      "rewind_eligible": 0.188
+    },
+    "Skilled": {
+      "runs": 70,
+      "median_m": 113,
+      "p90_m": 592,
+      "max_m": 1303,
+      "median_s": 6.6,
+      "p90_s": 30.7,
+      "max_s": 60.3,
+      "near_per_run": 0.07,
+      "rewind_eligible": 0.314
+    },
+    "Expert": {
+      "runs": 50,
+      "median_m": 113,
+      "p90_m": 371,
+      "max_m": 681,
+      "median_s": 6.6,
+      "p90_s": 19.3,
+      "max_s": 36,
+      "near_per_run": 0,
+      "rewind_eligible": 0.16
+    }
+  },
+  "population": {
+    "p50_m": 81,
+    "top10_m": 114,
+    "top1_m": 622
+  },
+  "reach_with_best_of_day": {
+    "Street": 0.11,
+    "Pro": 0.009,
+    "Legend": 0
+  },
+  "crash_heatmap": {
+    "by_clock_sector": [
+      257,
+      2,
+      1,
+      1,
+      3,
+      23,
+      16,
+      4,
+      2,
+      3,
+      2,
+      186
+    ],
+    "note": "sector 0 = 12 o'clock (top), clockwise"
+  },
+  "exploits": {
+    "hold_forever_s": 6.3,
+    "tap_spam_m": 80,
+    "tap_spam_s": 3.9
+  },
+  "seconds": 9,
+  "exploit_ok": true
+}

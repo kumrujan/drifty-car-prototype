@@ -148,9 +148,194 @@
     return { d: inside ? d : -d, cx: c[0], cy: c[1] };
   }
 
-  function createRun(cfgIn, seed) {
+  // ---------------------------------------------------------------------------------------------
+  // Polygon arenas (Daily shapes, 02 game-design-tuning §6): a superellipse outer wall with an
+  // optional egg taper, plus 0–2 circular islands (holes). Built once per arena; collision is the
+  // nearest polygon edge (exact up to POLY_RANGE m; farther distances are reported as POLY_RANGE,
+  // which no rule needs: near miss 1 m, wall glow 3 m). Inside/outside is an even-odd ray test,
+  // so islands are holes. Classic without islands keeps the analytic ellipse above.
+  // Note: shape building uses Math.cos/pow; the production sim.ts uses its own deterministic maths.
+  var POLY_OUTER = 256, POLY_ISLAND = 64, POLY_CELL = 2, POLY_RANGE = 6;
+
+  function superellipsePoint(t, a, b, n, egg) {
+    var c = Math.cos(t), s = Math.sin(t), e = 2 / n;
+    var y = b * (s < 0 ? -1 : 1) * Math.pow(Math.abs(s), e);
+    var x = a * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), e);
+    return [x * (1 + egg * (y / b)), y];   // egg > 0: the bottom (start) end is wider, the top end tighter
+  }
+
+  // Outer wall points, evenly spaced by arc length (so every edge is about the same length).
+  function outerPoints(shape) {
+    var a = shape.w / 2, b = shape.h / 2, n = shape.n || 2, egg = shape.egg || 0, M = 4096;
+    var dense = [], cum = [0];
+    for (var i = 0; i < M; i++) dense.push(superellipsePoint((2 * Math.PI * i) / M, a, b, n, egg));
+    for (i = 1; i <= M; i++) {
+      var p = dense[i - 1], q = dense[i % M];
+      cum.push(cum[i - 1] + Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1])));
+    }
+    var out = [], j = 0, total = cum[M];
+    for (i = 0; i < POLY_OUTER; i++) {
+      var target = (total * i) / POLY_OUTER;
+      while (cum[j + 1] < target) j++;
+      var f = (target - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+      var p0 = dense[j], p1 = dense[(j + 1) % M];
+      out.push([p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f]);
+    }
+    return out;
+  }
+
+  function ringArea(pts) {
+    var s = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i], q = pts[(i + 1) % pts.length];
+      s += p[0] * q[1] - q[0] * p[1];
+    }
+    return s / 2;
+  }
+
+  // arena = { shape: {type:'superellipse'|'ellipse', w, h, n, egg}, islands: [{x, y, r}] }
+  function buildArena(arena) {
+    var shape = arena.shape || arena, islands = arena.islands || [];
+    var outer = outerPoints(shape);
+    if (ringArea(outer) < 0) outer.reverse();            // interior on the left of every outer edge
+    var rings = [outer];
+    for (var k = 0; k < islands.length; k++) {
+      var is = islands[k], ring = [];
+      for (var i = 0; i < POLY_ISLAND; i++) {
+        var t = (2 * Math.PI * i) / POLY_ISLAND;
+        ring.push([is.x + is.r * Math.cos(t), is.y + is.r * Math.sin(t)]);
+      }
+      if (ringArea(ring) > 0) ring.reverse();            // holes wind the other way
+      rings.push(ring);
+    }
+    var E = [];                                          // [ax, ay, bx, by]
+    rings.forEach(function (rg) {
+      for (var i = 0; i < rg.length; i++) { var p = rg[i], q = rg[(i + 1) % rg.length]; E.push([p[0], p[1], q[0], q[1]]); }
+    });
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    outer.forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
+    var pad = POLY_RANGE + POLY_CELL;
+    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    var cols = Math.ceil((maxX - minX) / POLY_CELL), rows = Math.ceil((maxY - minY) / POLY_CELL);
+    var reach = POLY_RANGE + POLY_CELL * Math.SQRT1_2;   // any edge within POLY_RANGE of a point in the cell
+    var cells = new Array(cols * rows), rowEdges = new Array(rows);
+    for (var ry = 0; ry < rows; ry++) {
+      var y0 = minY + ry * POLY_CELL, y1 = y0 + POLY_CELL, re = [];
+      for (var e = 0; e < E.length; e++) {
+        var lo = Math.min(E[e][1], E[e][3]), hi = Math.max(E[e][1], E[e][3]);
+        if (hi >= y0 && lo <= y1) re.push(e);
+      }
+      rowEdges[ry] = re;
+      for (var cx = 0; cx < cols; cx++) {
+        var mx = minX + (cx + 0.5) * POLY_CELL, my = y0 + 0.5 * POLY_CELL, list = [];
+        for (e = 0; e < E.length; e++) if (segDist(mx, my, E[e]).d <= reach) list.push(e);
+        cells[ry * cols + cx] = list;
+      }
+    }
+    // Far from the walls: a 1 m distance field (exact at its nodes, bilinear in between). Only used
+    // beyond POLY_RANGE, where no rule needs centimetres, so the bot keeps its sense of "room".
+    var fc = Math.ceil(maxX - minX) + 1, fr = Math.ceil(maxY - minY) + 1, field = new Float64Array(fc * fr);
+    for (var fy = 0; fy < fr; fy++) for (var fx = 0; fx < fc; fx++) {
+      var best = Infinity, px = minX + fx, py = minY + fy;
+      for (e = 0; e < E.length; e++) { var dd = segDist(px, py, E[e]).d; if (dd < best) best = dd; }
+      field[fy * fc + fx] = best;
+    }
+    var a = shape.w / 2, b = shape.h / 2;
+    return { E: E, cells: cells, rowEdges: rowEdges, cols: cols, rows: rows, minX: minX, minY: minY,
+      field: field, fc: fc, fr: fr,
+      outer: outer, holes: rings.slice(1), a: a, b: b, shape: shape, islands: islands };
+  }
+
+  function segDist(px, py, e) {
+    var dx = e[2] - e[0], dy = e[3] - e[1], l2 = dx * dx + dy * dy;
+    var t = l2 > 0 ? ((px - e[0]) * dx + (py - e[1]) * dy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    var cx = e[0] + dx * t, cy = e[1] + dy * t, ex = px - cx, ey = py - cy;
+    return { d: Math.sqrt(ex * ex + ey * ey), cx: cx, cy: cy };
+  }
+
+  function polyInside(P, px, py) {
+    var ry = Math.floor((py - P.minY) / POLY_CELL);
+    if (ry < 0 || ry >= P.rows) return false;
+    var list = P.rowEdges[ry], inside = false;
+    for (var i = 0; i < list.length; i++) {
+      var e = P.E[list[i]];
+      if ((e[1] > py) !== (e[3] > py) && px < e[0] + ((py - e[1]) * (e[2] - e[0])) / (e[3] - e[1])) inside = !inside;
+    }
+    return inside;
+  }
+
+  // Signed distance to the nearest wall of a polygon arena: positive inside.
+  function polyDistance(P, px, py) {
+    var inside = polyInside(P, px, py);
+    var cx = Math.floor((px - P.minX) / POLY_CELL), ry = Math.floor((py - P.minY) / POLY_CELL);
+    var best = POLY_RANGE, bx = px, by = py;
+    if (cx >= 0 && cx < P.cols && ry >= 0 && ry < P.rows) {
+      var list = P.cells[ry * P.cols + cx];
+      for (var i = 0; i < list.length; i++) {
+        var s = segDist(px, py, P.E[list[i]]);
+        if (s.d < best) { best = s.d; bx = s.cx; by = s.cy; }
+      }
+    }
+    if (best >= POLY_RANGE) {
+      var gx = Math.min(P.fc - 1.000001, Math.max(0, px - P.minX)), gy = Math.min(P.fr - 1.000001, Math.max(0, py - P.minY));
+      var ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, F = P.field, w = P.fc;
+      best = (F[iy * w + ix] * (1 - tx) + F[iy * w + ix + 1] * tx) * (1 - ty) +
+             (F[(iy + 1) * w + ix] * (1 - tx) + F[(iy + 1) * w + ix + 1] * tx) * ty;
+      if (best < POLY_RANGE) best = POLY_RANGE;          // never closer than the exact check allows
+    }
+    return { d: inside ? best : -best, cx: bx, cy: by };
+  }
+
+  // Shape checks from 02's Daily spec §6.1 (geometry only; the bot check is in tools/bot.js).
+  function arenaChecks(P, cfg) {
+    var o = P.outer, N = o.length, minR = Infinity, k = 4;
+    for (var i = 0; i < N; i++) {                        // circumradius through points k apart
+      var p = o[(i - k + N) % N], q = o[i], s = o[(i + k) % N];
+      var A = Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]));
+      var B = Math.sqrt((s[0] - q[0]) * (s[0] - q[0]) + (s[1] - q[1]) * (s[1] - q[1]));
+      var C = Math.sqrt((s[0] - p[0]) * (s[0] - p[0]) + (s[1] - p[1]) * (s[1] - p[1]));
+      var cross = Math.abs((q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]));
+      if (cross > 1e-9) minR = Math.min(minR, (A * B * C) / (2 * cross));
+    }
+    var area = Math.abs(ringArea(o));
+    P.holes.forEach(function (h) { area -= Math.abs(ringArea(h)); });
+    var cw = cfg['arena.classic.width'], ch = cfg['arena.classic.height'];
+    var classicArea = Math.PI * (cw / 2) * (ch / 2);
+    var sh = P.shape, n = sh.n || 2, egg = sh.egg || 0;
+    var notCopy = n >= 2.2 || Math.abs(sh.w / sh.h - cw / ch) / (cw / ch) >= 0.04 || egg >= 0.05;
+    var islandGap = Infinity;
+    P.islands.forEach(function (is, j) {
+      var wall = Infinity;
+      for (var e = 0; e < POLY_OUTER; e++) wall = Math.min(wall, segDist(is.x, is.y, P.E[e]).d);
+      islandGap = Math.min(islandGap, wall - is.r);
+      P.islands.forEach(function (o2, m) {
+        if (m > j) islandGap = Math.min(islandGap, Math.sqrt((is.x - o2.x) * (is.x - o2.x) + (is.y - o2.y) * (is.y - o2.y)) - is.r - o2.r);
+      });
+    });
+    return {
+      minCurveR: minR, areaRatio: area / classicArea, notCopy: notCopy,
+      islandGap: P.islands.length ? islandGap : null,
+      ok: minR >= 14 && Math.abs(area / classicArea - 1) <= 0.10 && notCopy && (!P.islands.length || islandGap >= 14)
+    };
+  }
+
+  function isClassicArena(arena) {
+    if (!arena) return true;
+    var sh = arena.shape || arena;
+    return (!arena.islands || !arena.islands.length) && (sh.type === 'ellipse' || !sh.type);
+  }
+
+  function createRun(cfgIn, seed, arena) {
     var cfg = mergeConfig(cfgIn);
     var a = cfg['arena.classic.width'] / 2, b = cfg['arena.classic.height'] / 2;
+    var poly = null;
+    if (!isClassicArena(arena)) {
+      poly = arena.E ? arena : buildArena(arena);        // accept a prebuilt arena (fast for batches)
+      a = poly.a; b = poly.b;
+    } else if (arena && (arena.shape || arena).w) {      // {type:'ellipse', w, h}: analytic, any size
+      a = (arena.shape || arena).w / 2; b = (arena.shape || arena).h / 2;
+    }
     var timed = cfg['run.end_mode'] === 'timed60';
     var r = {
       version: VERSION,
@@ -158,7 +343,7 @@
       cfgHash: configHash(cfg),
       seed: seed >>> 0,
       mode: timed ? 'timed60' : 'endless',
-      a: a, b: b,
+      a: a, b: b, poly: poly,
       tick: 0,
       x: 0, y: b * cfg['start.y_frac'],
       heading: 0, velAngle: 0, slip: 0,
@@ -192,7 +377,7 @@
     var best = Infinity, bx = 0, by = 0;
     for (var i = 0; i < n; i++) {
       var o = n === 1 ? 0 : -half + (2 * half * i) / (n - 1);
-      var w = wallDistance(r.x + fx * o, r.y + fy * o, r.a, r.b);
+      var w = r.poly ? polyDistance(r.poly, r.x + fx * o, r.y + fy * o) : wallDistance(r.x + fx * o, r.y + fy * o, r.a, r.b);
       var cl = w.d - rad;
       if (cl < best) { best = cl; bx = w.cx; by = w.cy; }
     }
@@ -286,8 +471,8 @@
   }
 
   // Replay a logged run from its config, seed and input log.
-  function replay(cfg, seed, inputs, maxTicks) {
-    var r = createRun(cfg, seed);
+  function replay(cfg, seed, inputs, maxTicks, arena) {
+    var r = createRun(cfg, seed, arena);
     var held = false, i = 0, limit = maxTicks || 60 * 60 * 30;
     while (!r.over && r.tick < limit) {
       while (i < inputs.length && inputs[i][0] === r.tick) {
@@ -330,7 +515,8 @@
     mergeConfig: mergeConfig, configHash: configHash, rng: rng,
     createRun: createRun, step: step, ignoreNextTouch: ignoreNextTouch,
     replay: replay, summary: summary, unpackInputs: unpackInputs,
-    clearance: clearance, wallDistance: wallDistance, cloneRun: cloneRun
+    clearance: clearance, wallDistance: wallDistance, cloneRun: cloneRun,
+    buildArena: buildArena, polyDistance: polyDistance, arenaChecks: arenaChecks
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Sim;
   else root.Sim = Sim;

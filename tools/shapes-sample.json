@@ -1,0 +1,11 @@
+[
+  { "name": "calm-oval n2.2",        "shape": { "type": "superellipse", "w": 50, "h": 96, "n": 2.2, "egg": 0 } },
+  { "name": "wider 54x92 n2.4",      "shape": { "type": "superellipse", "w": 54, "h": 92, "n": 2.4, "egg": 0 } },
+  { "name": "narrow 45x102 n2.4",    "shape": { "type": "superellipse", "w": 45, "h": 102, "n": 2.4, "egg": 0 } },
+  { "name": "stadium n3.0",          "shape": { "type": "superellipse", "w": 48, "h": 92, "n": 3.0, "egg": 0 } },
+  { "name": "boxy n3.5",             "shape": { "type": "superellipse", "w": 46, "h": 88, "n": 3.5, "egg": 0 } },
+  { "name": "egg 0.10 n2.4",         "shape": { "type": "superellipse", "w": 50, "h": 94, "n": 2.4, "egg": 0.10 } },
+  { "name": "egg 0.15 n2.0",         "shape": { "type": "superellipse", "w": 50, "h": 96, "n": 2.0, "egg": 0.15 } },
+  { "name": "1 island r5 (02 example)", "shape": { "type": "superellipse", "w": 48, "h": 98, "n": 2.6, "egg": 0.04 }, "islands": [ { "x": 0, "y": -20, "r": 5 } ] },
+  { "name": "2 islands r4",          "shape": { "type": "superellipse", "w": 50, "h": 100, "n": 2.6, "egg": 0 }, "islands": [ { "x": 0, "y": -24, "r": 4 }, { "x": 0, "y": 2, "r": 4 } ] }
+]
