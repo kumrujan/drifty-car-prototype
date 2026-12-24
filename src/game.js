@@ -15,6 +15,40 @@
     skid: '20,20,20', ghost: 'rgba(27,27,27,0.22)', good: '#1c8a4a', bad: '#c62b20', flare: '#ffb21a'
   };
 
+  // ---------- style test E / A / F (Can, 22 Dec; 04's tokens in art-assets-skins-test.md) ----------
+  // Arena layers are drawn in code from Art's tokens; A and F cars are drawn in code in Art's colours until
+  // Art's PNG atlases can be imported (see gameplay-engineering.md). E keeps Art's Ume sprite.
+  var C_E = {}; for (var ck in C) C_E[ck] = C[ck];
+  var STYLES = {
+    e: { name: 'E', hud: { num: '#1b1b1b', dim: 'rgba(27,27,27,0.55)' } },
+    a: { name: 'A', outside: '#0A0A1F', outsideGrid: 'rgba(45,226,230,0.10)', floor: '#15153A',
+         wall: [['#FF3CAC', 0.35, 0, 18], ['#2DE2E6', 1, 0, 7], ['#2DE2E6', 0.2, -3, 0]],
+         skid: '45,226,230', skidAlpha: 0.4, car: '#FF3CAC', carLine: '#FFE14D', glass: '#2DE2E6', roof: '#C2187E',
+         shadow: 'halo', decor: 'diamond', ring: [18, 30], gap: 60, flare: '#FFE14D',
+         hud: { num: '#FFFFFF', dim: 'rgba(45,226,230,0.85)' } },
+    f: { name: 'F', outside: '#3E5C2E', floor: '#6B6F7A', floor2: '#646873', checkPt: 60,
+         wall: [['#000000', 0.3, 0, 16, 'shadow'], ['#E8D21D', 1, 0, 13], ['#1A1A1A', 1, 0, 13, 'dash']],
+         skid: '43,43,48', skidAlpha: 0.6, car: '#F97316', carLine: '#111111', glass: '#1E2A5A', roof: '#C2410C',
+         shadow: 'hard', decor: 'trees', ring: [18, 32], gap: 55, flare: '#FFE14D', scanlines: true,
+         hud: { num: '#FFE14D', dim: 'rgba(255,225,77,0.8)' } }
+  };
+  var styleId = (function () {
+    var m = /[?&]style=([eaf])/.exec(location.search);
+    if (m) { try { localStorage.setItem('drifty.style', m[1]); } catch (e) {} return m[1]; }
+    var v = null; try { v = localStorage.getItem('drifty.style'); } catch (e) {}
+    return v === 'a' || v === 'f' ? v : 'e';
+  })();
+  function ST() { return STYLES[styleId]; }
+  function applyStyle() {
+    for (var k in C_E) C[k] = C_E[k];
+    var st = ST();
+    if (styleId !== 'e') {
+      C.outside = st.outside; C.floor = st.floor; C.skid = st.skid; C.red = st.car;
+      C.glass = st.glass; C.redDark = st.roof; C.flare = st.flare; C.grid = 'rgba(0,0,0,0)';
+    }
+  }
+  applyStyle();
+
   // ---------- config: defaults < config.json (remote) < variant < tuning panel ----------
   var remoteCfg = null, cfg = null, mode = null;
   var tuneOverrides = LS.getJSON('drifty.tune', {});
@@ -69,6 +103,7 @@
     var g = staticLayer.getContext('2d');
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.fillStyle = C.outside; g.fillRect(0, 0, W, H);
+    if (styleId !== 'e') { drawStyledArena(g); return; }
     // hatch outside the arena
     g.save(); g.strokeStyle = 'rgba(27,27,27,0.07)'; g.lineWidth = 1;
     for (var i = -H; i < W + H; i += 9) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke(); }
@@ -93,6 +128,63 @@
     g.save(); g.strokeStyle = 'rgba(27,27,27,0.25)'; g.lineWidth = 2; g.setLineDash([4, 4]);
     var syy = sy(L.b * cfg['start.y_frac'] + 3);
     g.beginPath(); g.moveTo(sx(-4), syy); g.lineTo(sx(4), syy); g.stroke(); g.restore();
+  }
+
+  function drawStyledArena(g) {
+    var st = ST(), k = L.ppm / 7.2, a = L.a * L.ppm, b = L.b * L.ppm, i;
+    if (st.outsideGrid) {   // A: neon grid outside
+      g.save(); g.strokeStyle = st.outsideGrid; g.lineWidth = 1;
+      for (i = 0; i < W; i += 39 * k) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, H); g.stroke(); }
+      for (i = 0; i < H; i += 39 * k) { g.beginPath(); g.moveTo(0, i); g.lineTo(W, i); g.stroke(); }
+      g.restore();
+    }
+    // decoration in a ring outside the wall (never inside the arena)
+    var r0 = st.ring[0] * k, r1 = st.ring[1] * k, gap = st.gap * k, per = 2 * Math.PI * Math.sqrt((a * a + b * b) / 2);
+    var n = Math.floor(per / gap);
+    for (i = 0; i < n; i++) {
+      var t = (i / n) * Math.PI * 2, rr = (i % 2 ? r0 : r1);
+      var px = L.cx + Math.cos(t) * (a + rr), py = L.cy + Math.sin(t) * (b + rr);
+      if (py < L.hudTop + L.hudH || px < 0 || px > W) continue;
+      g.save(); g.translate(px, py);
+      if (st.decor === 'diamond') {
+        g.rotate(Math.PI / 4); g.strokeStyle = '#FF3CAC'; g.lineWidth = 1.6 * k; g.shadowColor = '#FF3CAC'; g.shadowBlur = 6 * k;
+        g.strokeRect(-5 * k, -5 * k, 10 * k, 10 * k);
+      } else if (i % 3 === 2) {   // F crate
+        g.fillStyle = '#8B5A2B'; g.strokeStyle = '#111'; g.lineWidth = 1.2 * k;
+        g.fillRect(-8 * k, -8 * k, 16 * k, 16 * k); g.strokeRect(-8 * k, -8 * k, 16 * k, 16 * k);
+      } else {                    // F polygon tree
+        var s2 = (i % 3 ? 1 : 1.3) * k;
+        g.fillStyle = '#2F6B2A'; g.strokeStyle = '#111'; g.lineWidth = 1.2 * k;
+        g.beginPath(); g.moveTo(0, -12 * s2); g.lineTo(9 * s2, 8 * s2); g.lineTo(-9 * s2, 8 * s2); g.closePath(); g.fill(); g.stroke();
+      }
+      g.restore();
+    }
+    // floor
+    g.save(); g.beginPath(); g.ellipse(L.cx, L.cy, a, b, 0, 0, Math.PI * 2); g.fillStyle = st.floor; g.fill();
+    if (st.floor2) {         // F: low-contrast checker (two close greys, as Art asked)
+      g.clip(); g.fillStyle = st.floor2; var c = st.checkPt * k;
+      for (var yy = 0, row = 0; yy < H; yy += c, row++) for (var xx = (row % 2) * c; xx < W; xx += 2 * c) g.fillRect(xx, yy, c, c);
+    }
+    g.restore();
+    // wall layers: `from`/`to` in pt from the collision edge (positive = outside)
+    st.wall.forEach(function (Lr) {
+      var col = Lr[0], al = Lr[1], from = Lr[2] * k, to = Lr[3] * k, kind = Lr[4];
+      var mid = (from + to) / 2, wdt = to - from;
+      g.save(); g.globalAlpha = al; g.strokeStyle = col; g.lineWidth = wdt;
+      if (kind === 'shadow') {   // offset (+4,+6) but clipped to outside the collision edge
+        g.beginPath(); g.rect(0, 0, W, H); g.ellipse(L.cx, L.cy, a, b, 0, 0, Math.PI * 2, true); g.clip('evenodd');
+        g.beginPath(); g.ellipse(L.cx + 4 * k, L.cy + 6 * k, a + mid, b + mid, 0, 0, Math.PI * 2); g.stroke();
+      } else {
+        if (kind === 'dash') g.setLineDash([12 * k, 12 * k]);
+        g.beginPath(); g.ellipse(L.cx, L.cy, a + mid, b + mid, 0, 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+    });
+    if (st.scanlines) {      // F: 10% black scanlines, under the HUD
+      g.save(); g.fillStyle = 'rgba(0,0,0,0.10)';
+      for (i = L.hudTop + L.hudH; i < H; i += 4 * k) g.fillRect(0, i, W, 1.3 * k);
+      g.restore();
+    }
   }
 
   function clearSkids() {
@@ -198,6 +290,7 @@
     s.variant = VARIANT;
     s.car = sprites[carVariant] ? carVariant : 'drawn';
     s.cam = camMode;
+    s.style = styleId;
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -258,7 +351,7 @@
     var w = [run.x - fx * back + rx * side, run.y - fy * back + ry * side, run.x - fx * back - rx * side, run.y - fy * back - ry * side];
     if (wheelPrev && slipDeg > run.cfg['skid.min_angle']) {
       var alpha = Math.min(0.6, 0.12 + slipDeg / 60);
-      skidCtx.strokeStyle = 'rgba(' + C.skid + ',' + alpha.toFixed(3) + ')';
+      skidCtx.strokeStyle = 'rgba(' + C.skid + ',' + (styleId === 'e' ? alpha : Math.min(alpha, ST().skidAlpha)).toFixed(3) + ')';
       skidCtx.lineWidth = Math.max(1, 0.38 * L.ppm);
       skidCtx.beginPath();
       skidCtx.moveTo(sx(wheelPrev[0]), sy(wheelPrev[1])); skidCtx.lineTo(sx(w[0]), sy(w[1]));
@@ -394,6 +487,7 @@
 
   function drawCar(x, y, h, ghost, nextDir, holding) {
     var len = cfg['car.length'] * L.ppm, wid = cfg['car.width'] * L.ppm;
+    if (!ghost && styleId !== 'e') { drawStyledCar(x, y, h); drawChevron(x, y, h, len, wid, nextDir, holding); return; }
     if (!ghost && sprites[carVariant]) {
       // true scale on any screen: the sprite is 7.2 pt per metre at its native size
       var k = L.ppm / 7.2, w = 36 * k, hh = 22 * k;
@@ -427,6 +521,25 @@
     drawChevron(x, y, h, len, wid, nextDir, holding);
   }
 
+  function drawStyledCar(x, y, h) {
+    var st = ST(), k = L.ppm / 7.2, w = 26 * k, l = 40 * k;   // Art's A/F car: 40 x 26 pt, nose forward
+    ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h);
+    if (st.shadow === 'halo') { ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8 * k; }
+    else { ctx.save(); ctx.translate(1.5 * k, 2 * k); ctx.fillStyle = 'rgba(0,0,0,0.3)'; roundRect(-w / 2, -l / 2, w, l, w * 0.25); ctx.fill(); ctx.restore(); }
+    ctx.fillStyle = st.car; ctx.strokeStyle = st.carLine; ctx.lineWidth = 1.6 * k;
+    if (styleId === 'f') {   // flat-shaded polygon body
+      ctx.beginPath(); ctx.moveTo(0, -l / 2); ctx.lineTo(w / 2, -l * 0.28); ctx.lineTo(w / 2, l / 2); ctx.lineTo(-w / 2, l / 2); ctx.lineTo(-w / 2, -l * 0.28); ctx.closePath();
+      ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.moveTo(0, -l / 2); ctx.lineTo(w / 2, -l * 0.28); ctx.lineTo(w / 2, l / 2); ctx.lineTo(0, l / 2); ctx.closePath(); ctx.fill();
+    } else {
+      roundRect(-w / 2, -l / 2, w, l, w * 0.32); ctx.fill();
+      ctx.shadowColor = st.carLine; ctx.shadowBlur = 5 * k; ctx.stroke(); ctx.shadowBlur = 0;
+    }
+    ctx.fillStyle = st.glass; roundRect(-w * 0.34, -l * 0.22, w * 0.68, l * 0.2, w * 0.1); ctx.fill();
+    ctx.fillStyle = st.roof; roundRect(-w * 0.32, l * 0.02, w * 0.64, l * 0.24, w * 0.1); ctx.fill();
+    ctx.restore();
+  }
+
   function drawChevron(x, y, h, len, wid, nextDir, holding) {
     // next-direction chevron beside the car (on the car's side; shape, not colour)
     if (nextDir) {
@@ -434,7 +547,7 @@
       var off = wid * 0.5 + L.ppm * 1.1, s = L.ppm * 0.9;
       ctx.translate(nextDir * off, -len * 0.05);
       ctx.globalAlpha = holding ? 0.35 : 0.95;
-      ctx.fillStyle = C.ink;
+      ctx.fillStyle = styleId === 'a' ? '#2DE2E6' : styleId === 'f' ? '#FFE14D' : C.ink;
       ctx.beginPath();
       ctx.moveTo(nextDir * s, 0); ctx.lineTo(-nextDir * s * 0.4, -s); ctx.lineTo(-nextDir * s * 0.05, 0); ctx.lineTo(-nextDir * s * 0.4, s);
       ctx.closePath(); ctx.fill();
@@ -473,7 +586,8 @@
     var top = L.hudTop, mid = top + 40;
     var r = run;
     var dist = r ? r.distance : 0;
-    text(Math.floor(dist) + ' m', W / 2, mid, 40, C.ink);
+    var HC = ST().hud;
+    text(Math.floor(dist) + ' m', W / 2, mid, 40, HC.num);
     // pace vs best (true numbers only)
     if (r && best && best.g && best.g.length && (state === 'run' || state === 'paused' || (state !== 'ready' && !newBest))) {
       var gj = Math.floor(r.tick / 2) - 1;
@@ -482,22 +596,22 @@
       var d = Math.round(dist - ref);
       text((d >= 0 ? '+' : '−') + Math.abs(d) + ' m vs best', W / 2, mid + 32, 15, d >= 0 ? C.good : C.bad, 'center', 700);
     } else if (best) {
-      text('Best ' + Math.floor(best.dist) + ' m', W / 2, mid + 32, 15, C.ink, 'center', 700);
+      text('Best ' + Math.floor(best.dist) + ' m', W / 2, mid + 32, 15, HC.num, 'center', 700);
     }
     // left: variant tag; right: clock (A) or speed (B)
-    text(mode === 'timed60' ? 'Time Attack (parked)' : 'Endless Drift', 14, top + 18, 12, 'rgba(27,27,27,0.55)', 'left', 700);
+    text(mode === 'timed60' ? 'Time Attack (parked)' : 'Endless Drift', 14, top + 18, 12, HC.dim, 'left', 700);
     if (mode === 'timed60') {
       var left = Math.max(0, cfg['run.duration'] - (r ? r.tick / Sim.HZ : 0));
       var col = left <= 10 && state === 'run' ? C.bad : C.ink;
       text(left.toFixed(1), W - 16, mid, 30, col, 'right');
-      text('sec', W - 16, mid + 26, 11, 'rgba(27,27,27,0.55)', 'right', 700);
+      text('sec', W - 16, mid + 26, 11, HC.dim, 'right', 700);
     } else {
       var sp = r ? r.speed : cfg['speed.start'];
       var cap = r ? r.cap : cfg['speed.cap_start'];
-      text(Math.round(sp * 3.6) + '', W - 16, mid, 30, C.ink, 'right');
-      text('km/h · max ' + Math.round(cap * 3.6), W - 16, mid + 26, 11, 'rgba(27,27,27,0.55)', 'right', 700);
+      text(Math.round(sp * 3.6) + '', W - 16, mid, 30, HC.num, 'right');
+      text('km/h · max ' + Math.round(cap * 3.6), W - 16, mid + 26, 11, HC.dim, 'right', 700);
     }
-    if (r && state === 'run') text('near ×' + r.nearMisses, 14, mid + 26, 11, 'rgba(27,27,27,0.55)', 'left', 700);
+    if (r && state === 'run') text('near ×' + r.nearMisses, 14, mid + 26, 11, HC.dim, 'left', 700);
   }
 
   function addButton(label, x, y, w, h, fn, style) {
@@ -537,6 +651,7 @@
     items.push(['My runs', openSummary]);
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
+    items.push(['Style ' + styleId.toUpperCase(), function () { styleId = { e: 'a', a: 'f', f: 'e' }[styleId]; try { localStorage.setItem('drifty.style', styleId); } catch (e) {} applyStyle(); layout(); }]);
     items.push([camMode === 'follow_zoom' ? 'Cam: Follow' : 'Cam: Fixed', function () { camMode = camMode === 'fixed' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', camMode); cam = null; }]);
     if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
@@ -545,7 +660,7 @@
     var x = W / 2 - total / 2;
     for (var i = 0; i < items.length; i++) addButton(items[i][0], x + i * (bw + gap), y, bw, 36, items[i][1]);
     // version + config id, bottom
-    text(Sim.VERSION + ' · cfg ' + Sim.configHash(cfg) + (VARIANT === 'tune' && Object.keys(tuneOverrides).length ? ' · tuned' : ''), W / 2, H - Math.max(safeBottom, 8) - 2, 10, 'rgba(27,27,27,0.45)', 'center', 600);
+    text(Sim.VERSION + ' · cfg ' + Sim.configHash(cfg) + (VARIANT === 'tune' && Object.keys(tuneOverrides).length ? ' · tuned' : ''), W / 2, H - Math.max(safeBottom, 8) - 2, 10, ST().hud.dim, 'center', 600);
   }
 
   function drawResult(now) {
