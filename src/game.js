@@ -400,11 +400,40 @@
     var v = LS.get('drifty.grip'); return v === 'first' || v === 'every' || v === 'off' ? v : null;
   })();
   var camMode = (function () {
-    var m = /[?&]cam=(fixed|follow)/.exec(location.search);
-    if (m) { var v = m[1] === 'follow' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', v); return v; }
-    return LS.get('drifty.cam') || 'fixed';
+    var m = /[?&]cam=(fixed|follow|chase)/.exec(location.search);
+    if (m) { var v = m[1] === 'follow' ? 'follow_zoom' : m[1] === 'chase' ? 'chase_rotate' : 'fixed'; LS.set('drifty.cam', v); return v; }
+    var s = LS.get('drifty.cam'); return s === 'follow_zoom' || s === 'chase_rotate' ? s : 'fixed';
   })();
   var cam = null; // { x, y, z } smoothed
+  var chase = null; // { th, z, t } for the chase camera
+
+  // Chase camera (cam.mode = chase_rotate): the car's direction of travel always points up the screen and
+  // the arena turns around it. Drawing only: physics, replays and the bot are untouched.
+  function applyChase(r, x, y, now) {
+    var c = cfg, vh = (H - Math.max(safeBottom, 8) - (L.hudTop + L.hudH)) / L.ppm, vw = W / L.ppm;
+    var lock = c['cam.chase_lock'] === 'body' ? r.heading : r.velAngle;
+    var span = Math.max(1, c['cam.zoom_full_at'] - c['speed.start']);
+    var u = Math.min(1, Math.max(0, (r.speed - c['speed.start']) / span));
+    var z = c['cam.chase_zoom'] + (Math.min(1, c['cam.chase_zoom']) - c['cam.chase_zoom']) * u;
+    // Fairness (cam.ahead_s): the road ahead of the car (car_y of the view height) must cover
+    // speed x ahead_s plus a 2 m margin, or the view zooms out until it does.
+    var aheadM = r.speed * c['cam.ahead_s'] + 2, room = c['cam.chase_car_y'] * vh;
+    z = Math.max(0.5, Math.min(z, room / aheadM));
+    if (!chase || state === 'ready') chase = { th: lock, z: z, t: now };
+    var dt = Math.min(0.1, Math.max(0, (now - chase.t) / 1000)); chase.t = now;
+    if (state === 'run') {
+      var d = lock - chase.th; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      var step = d * (1 - Math.exp(-dt / Math.max(0.01, c['cam.chase_smooth'])));
+      var maxStep = c['cam.chase_max_rate'] * Math.PI / 180 * dt;
+      chase.th += Math.max(-maxStep, Math.min(maxStep, step));
+      chase.z += (z - chase.z) * Math.min(1, dt * 4);
+    }
+    var top = L.hudTop + L.hudH;
+    ctx.translate(W / 2, top + c['cam.chase_car_y'] * vh * L.ppm);
+    ctx.scale(chase.z, chase.z);
+    ctx.rotate(-chase.th);
+    ctx.translate(-sx(x), -sy(y));
+  }
 
   function cameraFor(r, x, y) {
     var c = cfg, bw = 2 * (L.a + L.wallM), bh = 2 * (L.b + L.wallM);
@@ -438,12 +467,13 @@
 
   }
 
-  function applyCamera(alpha, r) {
-    if (camMode !== 'follow_zoom' || !r || state === 'ready') { cam = null; return; }
+  function applyCamera(alpha, r, now) {
+    if (camMode === 'fixed' || !r || state === 'ready') { cam = null; chase = null; return; }
     var x = r.x, y = r.y;
     if (state === 'run' && prev) { x = prev.x + (r.x - prev.x) * alpha; y = prev.y + (r.y - prev.y) * alpha; }
     var top = L.hudTop + L.hudH, bottom = H - Math.max(safeBottom, 8) - 8;
     ctx.beginPath(); ctx.rect(0, top, W, bottom - top); ctx.clip();   // the HUD band never covers the arena
+    if (camMode === 'chase_rotate') { applyChase(r, x, y, now); return; }
     var t = cameraFor(r, x, y);
     if (!cam) cam = t;
     else { cam.x += (t.x - cam.x) * 0.18; cam.y += (t.y - cam.y) * 0.18; cam.z += (t.z - cam.z) * 0.1; }
@@ -452,9 +482,12 @@
 
   function render(alpha, now) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    if (camMode === 'follow_zoom' && run && state !== 'ready') { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, W, H); }
+    if (camMode !== 'fixed' && run && state !== 'ready') { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, W, H); }
     ctx.save();
-    applyCamera(alpha, run);
+    applyCamera(alpha, run, now);
+    if (camMode === 'chase_rotate' && run && state !== 'ready') {   // the outside area reaches past the arena box when turned
+      ctx.fillStyle = C.outside; ctx.fillRect(L.box.x - W, L.box.y - H, L.box.w + 2 * W, L.box.h + 2 * H);
+    }
     ctx.drawImage(staticLayer, 0, 0, W, H);
     ctx.drawImage(skidLayer, L.box.x, L.box.y, L.box.w, L.box.h);
 
@@ -669,7 +702,7 @@
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
     items.push(['Style ' + styleId.toUpperCase(), function () { styleId = { e: 'a', a: 'f', f: 'e' }[styleId]; try { localStorage.setItem('drifty.style', styleId); } catch (e) {} applyStyle(); layout(); }]);
-    items.push([camMode === 'follow_zoom' ? 'Cam: Follow' : 'Cam: Fixed', function () { camMode = camMode === 'fixed' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', camMode); cam = null; }]);
+    items.push([{ fixed: 'Cam: Fixed', follow_zoom: 'Cam: Follow', chase_rotate: 'Cam: Chase' }[camMode], function () { camMode = { fixed: 'follow_zoom', follow_zoom: 'chase_rotate', chase_rotate: 'fixed' }[camMode]; LS.set('drifty.cam', camMode); cam = null; chase = null; }]);
     var gm = cfg ? cfg['drift.first_mode'] : 'off';
     items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', every: 'Grip: All' }[gm] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'every', every: 'off' }[cfg['drift.first_mode']] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
     if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);

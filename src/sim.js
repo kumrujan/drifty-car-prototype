@@ -56,7 +56,13 @@
     'cam.zoom_full_at': 35,             // m/s: the whole arena is back on screen at this speed
     'cam.min_visible': 0.7,             // share of the arena that's always on screen (caps the zoom)
     'cam.lead_frac': 0.45,              // the view shifts toward travel by up to this share of its half-height
-    'cam.ahead_s': 0.8                  // fairness: always show at least this many seconds of travel ahead
+    'cam.ahead_s': 0.8,                 // fairness: always show at least this many seconds of travel ahead
+    // Chase camera (Can, 25 Dec: car always points up, the ground turns). Provisional keys for 02.
+    'cam.chase_lock': 'travel',         // 'travel' = smoothed direction of travel (no spin in a drift) | 'body'
+    'cam.chase_smooth': 0.25,           // s, time constant of the view's rotation
+    'cam.chase_max_rate': 180,          // deg/s the view may rotate at most (motion comfort)
+    'cam.chase_zoom': 1.1,              // zoom at the run start (zooms out with speed, like follow)
+    'cam.chase_car_y': 0.70             // where the car sits, from the top of the view (0.7 = lower part, more road ahead)
   };
 
   // Slider panel metadata: [key, min, max, step]
@@ -90,6 +96,10 @@
     ['cam.min_visible', 0.5, 1, 0.05],
     ['cam.lead_frac', 0.2, 0.5, 0.05],
     ['cam.ahead_s', 0.6, 1.2, 0.05],
+    ['cam.chase_smooth', 0.05, 1, 0.05],
+    ['cam.chase_max_rate', 60, 720, 10],
+    ['cam.chase_zoom', 0.8, 1.6, 0.05],
+    ['cam.chase_car_y', 0.5, 0.85, 0.01],
     ['drift.first_time', 0.1, 1.5, 0.05],
     ['drift.first_grip_min', 0.2, 1, 0.05],
     ['drift.first_grip_max', 0.2, 1, 0.05]
