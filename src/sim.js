@@ -42,6 +42,13 @@
     'car.hitbox_scale': 0.85,           // capsule smaller than the sprite = forgiving
     'nearmiss.gap': 1.0,                // m from the wall, no contact
     'nearmiss.min_time': 0.3,           // s inside the gap to count
+    // Can's "first drift" request (24 Dec), for 02 to tune; off by default. Not a rule until Can approves.
+    // While a drift is in its first drift.first_time seconds, grip is multiplied by a seeded random
+    // factor in [min, max] (< 1 = slipperier, a longer slide). One draw per drift, from the run seed.
+    'drift.first_mode': 'off',          // 'off' | 'first' (only the run's first drift) | 'every' (every drift)
+    'drift.first_time': 0.5,            // s of low grip at the start of the drift
+    'drift.first_grip_min': 0.55,       // grip multiplier range (1 = normal)
+    'drift.first_grip_max': 0.8,
     'skid.min_angle': 5,                // deg of slide before skid marks are drawn (visual only)
     // Camera test (02 game-design-tuning §1, 23 Dec). Drawing only: not replay-critical.
     'cam.mode': 'fixed',                // 'fixed' | 'follow_zoom' (the start-screen button overrides it per phone)
@@ -82,7 +89,10 @@
     ['cam.zoom_full_at', 20, 50, 1],
     ['cam.min_visible', 0.5, 1, 0.05],
     ['cam.lead_frac', 0.2, 0.5, 0.05],
-    ['cam.ahead_s', 0.6, 1.2, 0.05]
+    ['cam.ahead_s', 0.6, 1.2, 0.05],
+    ['drift.first_time', 0.1, 1.5, 0.05],
+    ['drift.first_grip_min', 0.2, 1, 0.05],
+    ['drift.first_grip_max', 0.2, 1, 0.05]
   ];
 
   // Keys whose values must stay identical between client and any future server-side replay check.
@@ -124,6 +134,15 @@
       t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+  }
+
+  // One mulberry32 draw from the run's own RNG state (kept as a number so runs clone exactly).
+  function nextRand(r) {
+    r.rngState = (r.rngState + 0x6D2B79F5) >>> 0;
+    var t = r.rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
   function wrapAngle(a) {
@@ -371,6 +390,8 @@
       distance: 0,
       clearance: Infinity,
       nearTime: 0, nearCounted: false, nearMisses: 0,
+      rngState: (seed ^ 0x9E3779B9) >>> 0,         // mulberry32 state as a plain number (cloneRun copies it)
+      drifts: 0, firstLeft: 0, firstMul: 1,
       over: false, endReason: null, contact: null,
       inputs: [],    // [tick, code]: 1 = touch down, 0 = touch up, 2 = ignore the next touch (resume after pause)
       events: []     // [tick, name] for feedback (near misses etc.)
@@ -413,9 +434,20 @@
       r.rawHeld = heldIn;
       if (heldIn) {
         r.holdTicks = 0;
-        if (!r.ignoreTouch) { r.curDir = r.nextDir; r.nextDir = -r.nextDir; r.turns++; }
+        if (!r.ignoreTouch) {
+          r.curDir = r.nextDir; r.nextDir = -r.nextDir; r.turns++;
+          // First-drift grip (off by default): one seeded draw per drift, so replays stay exact.
+          var fm = c['drift.first_mode'];
+          r.drifts++; r.firstLeft = 0;
+          if (fm === 'every' || (fm === 'first' && r.drifts === 1)) {
+            var lo = c['drift.first_grip_min'], hi = Math.max(lo, c['drift.first_grip_max']);
+            r.firstMul = lo + (hi - lo) * nextRand(r);
+            r.firstLeft = Math.round(c['drift.first_time'] * HZ);
+          }
+        }
       } else {
         r.ignoreTouch = false;
+        r.firstLeft = 0;
       }
     }
     var held = heldIn && !r.ignoreTouch;
@@ -437,6 +469,7 @@
     // The body turns; the direction of travel lags behind it. The gap is the slide.
     r.heading += (c['car.turn_rate_max'] * Math.PI / 180) * r.steer * DT;
     var tau = held ? c['car.grip_while_held'] : c['car.grip_recovery'] / 3;
+    if (held && r.firstLeft > 0) { tau = tau / Math.max(0.05, r.firstMul); r.firstLeft--; }
     var k = 1 - Math.exp(-DT / Math.max(0.005, tau));
     r.velAngle += wrapAngle(r.heading - r.velAngle) * k;
     r.slip = wrapAngle(r.heading - r.velAngle);

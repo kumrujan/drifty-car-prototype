@@ -89,6 +89,13 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     'car.hitbox_scale': 0.85,           // capsule smaller than the sprite = forgiving
     'nearmiss.gap': 1.0,                // m from the wall, no contact
     'nearmiss.min_time': 0.3,           // s inside the gap to count
+    // Can's "first drift" request (24 Dec), for 02 to tune; off by default. Not a rule until Can approves.
+    // While a drift is in its first drift.first_time seconds, grip is multiplied by a seeded random
+    // factor in [min, max] (< 1 = slipperier, a longer slide). One draw per drift, from the run seed.
+    'drift.first_mode': 'off',          // 'off' | 'first' (only the run's first drift) | 'every' (every drift)
+    'drift.first_time': 0.5,            // s of low grip at the start of the drift
+    'drift.first_grip_min': 0.55,       // grip multiplier range (1 = normal)
+    'drift.first_grip_max': 0.8,
     'skid.min_angle': 5,                // deg of slide before skid marks are drawn (visual only)
     // Camera test (02 game-design-tuning §1, 23 Dec). Drawing only: not replay-critical.
     'cam.mode': 'fixed',                // 'fixed' | 'follow_zoom' (the start-screen button overrides it per phone)
@@ -129,7 +136,10 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     ['cam.zoom_full_at', 20, 50, 1],
     ['cam.min_visible', 0.5, 1, 0.05],
     ['cam.lead_frac', 0.2, 0.5, 0.05],
-    ['cam.ahead_s', 0.6, 1.2, 0.05]
+    ['cam.ahead_s', 0.6, 1.2, 0.05],
+    ['drift.first_time', 0.1, 1.5, 0.05],
+    ['drift.first_grip_min', 0.2, 1, 0.05],
+    ['drift.first_grip_max', 0.2, 1, 0.05]
   ];
 
   // Keys whose values must stay identical between client and any future server-side replay check.
@@ -171,6 +181,15 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
       t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+  }
+
+  // One mulberry32 draw from the run's own RNG state (kept as a number so runs clone exactly).
+  function nextRand(r) {
+    r.rngState = (r.rngState + 0x6D2B79F5) >>> 0;
+    var t = r.rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
   function wrapAngle(a) {
@@ -418,6 +437,8 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
       distance: 0,
       clearance: Infinity,
       nearTime: 0, nearCounted: false, nearMisses: 0,
+      rngState: (seed ^ 0x9E3779B9) >>> 0,         // mulberry32 state as a plain number (cloneRun copies it)
+      drifts: 0, firstLeft: 0, firstMul: 1,
       over: false, endReason: null, contact: null,
       inputs: [],    // [tick, code]: 1 = touch down, 0 = touch up, 2 = ignore the next touch (resume after pause)
       events: []     // [tick, name] for feedback (near misses etc.)
@@ -460,9 +481,20 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
       r.rawHeld = heldIn;
       if (heldIn) {
         r.holdTicks = 0;
-        if (!r.ignoreTouch) { r.curDir = r.nextDir; r.nextDir = -r.nextDir; r.turns++; }
+        if (!r.ignoreTouch) {
+          r.curDir = r.nextDir; r.nextDir = -r.nextDir; r.turns++;
+          // First-drift grip (off by default): one seeded draw per drift, so replays stay exact.
+          var fm = c['drift.first_mode'];
+          r.drifts++; r.firstLeft = 0;
+          if (fm === 'every' || (fm === 'first' && r.drifts === 1)) {
+            var lo = c['drift.first_grip_min'], hi = Math.max(lo, c['drift.first_grip_max']);
+            r.firstMul = lo + (hi - lo) * nextRand(r);
+            r.firstLeft = Math.round(c['drift.first_time'] * HZ);
+          }
+        }
       } else {
         r.ignoreTouch = false;
+        r.firstLeft = 0;
       }
     }
     var held = heldIn && !r.ignoreTouch;
@@ -484,6 +516,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     // The body turns; the direction of travel lags behind it. The gap is the slide.
     r.heading += (c['car.turn_rate_max'] * Math.PI / 180) * r.steer * DT;
     var tau = held ? c['car.grip_while_held'] : c['car.grip_recovery'] / 3;
+    if (held && r.firstLeft > 0) { tau = tau / Math.max(0.05, r.firstMul); r.firstLeft--; }
     var k = 1 - Math.exp(-DT / Math.max(0.005, tau));
     r.velAngle += wrapAngle(r.heading - r.velAngle) * k;
     r.slip = wrapAngle(r.heading - r.velAngle);
@@ -642,7 +675,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     if (VARIANT === 'a') v['run.end_mode'] = 'timed60';
     if (VARIANT === 'b') v['run.end_mode'] = 'endless';
     if (VARIANT === 'pick') v['run.end_mode'] = LS.get('drifty.pick') === 'a' ? 'timed60' : 'endless';
-    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null);
+    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null, gripMode ? { 'drift.first_mode': gripMode } : null);
     mode = cfg['run.end_mode'] === 'timed60' ? 'timed60' : 'endless';
   }
 
@@ -876,6 +909,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     s.car = sprites[carVariant] ? carVariant : 'drawn';
     s.cam = camMode;
     s.style = styleId;
+    s.grip = cfg['drift.first_mode'];
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -977,6 +1011,12 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
 
   // ---------- rendering ----------
   // ---------- camera test: fixed (default) or follow_zoom (02 §1, 23 Dec). Drawing only. ----------
+  // First-drift grip test (Can, 24 Dec; 02 owns the values): ?grip=off|first|every, or the start-screen button.
+  var gripMode = (function () {
+    var m = /[?&]grip=(off|first|every)/.exec(location.search);
+    if (m) { LS.set('drifty.grip', m[1]); return m[1]; }
+    var v = LS.get('drifty.grip'); return v === 'first' || v === 'every' || v === 'off' ? v : null;
+  })();
   var camMode = (function () {
     var m = /[?&]cam=(fixed|follow)/.exec(location.search);
     if (m) { var v = m[1] === 'follow' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', v); return v; }
@@ -1248,12 +1288,19 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
     items.push(['Style ' + styleId.toUpperCase(), function () { styleId = { e: 'a', a: 'f', f: 'e' }[styleId]; try { localStorage.setItem('drifty.style', styleId); } catch (e) {} applyStyle(); layout(); }]);
     items.push([camMode === 'follow_zoom' ? 'Cam: Follow' : 'Cam: Fixed', function () { camMode = camMode === 'fixed' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', camMode); cam = null; }]);
+    var gm = cfg ? cfg['drift.first_mode'] : 'off';
+    items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', every: 'Grip: All' }[gm] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'every', every: 'off' }[cfg['drift.first_mode']] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
     if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
-    var total = items.length * bw + (items.length - 1) * gap;
-    if (total > W - 24) { bw = (W - 24 - (items.length - 1) * gap) / items.length; total = W - 24; }
-    var x = W / 2 - total / 2;
-    for (var i = 0; i < items.length; i++) addButton(items[i][0], x + i * (bw + gap), y, bw, 36, items[i][1]);
+    // Up to 3 buttons per row, so the labels stay readable on a 390 pt screen.
+    var perRow = 3;
+    for (var row = 0; row * perRow < items.length; row++) {
+      var part = items.slice(row * perRow, row * perRow + perRow), rbw = bw;
+      var total = part.length * rbw + (part.length - 1) * gap;
+      if (total > W - 24) { rbw = (W - 24 - (part.length - 1) * gap) / part.length; total = W - 24; }
+      var x = W / 2 - total / 2;
+      for (var i = 0; i < part.length; i++) addButton(part[i][0], x + i * (rbw + gap), y + row * 46, rbw, 36, part[i][1]);
+    }
     // version + config id, bottom
     text(Sim.VERSION + ' · cfg ' + Sim.configHash(cfg) + (VARIANT === 'tune' && Object.keys(tuneOverrides).length ? ' · tuned' : ''), W / 2, H - Math.max(safeBottom, 8) - 2, 10, ST().hud.dim, 'center', 600);
   }

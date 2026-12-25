@@ -57,7 +57,7 @@
     if (VARIANT === 'a') v['run.end_mode'] = 'timed60';
     if (VARIANT === 'b') v['run.end_mode'] = 'endless';
     if (VARIANT === 'pick') v['run.end_mode'] = LS.get('drifty.pick') === 'a' ? 'timed60' : 'endless';
-    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null);
+    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null, gripMode ? { 'drift.first_mode': gripMode } : null);
     mode = cfg['run.end_mode'] === 'timed60' ? 'timed60' : 'endless';
   }
 
@@ -291,6 +291,7 @@
     s.car = sprites[carVariant] ? carVariant : 'drawn';
     s.cam = camMode;
     s.style = styleId;
+    s.grip = cfg['drift.first_mode'];
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -392,6 +393,12 @@
 
   // ---------- rendering ----------
   // ---------- camera test: fixed (default) or follow_zoom (02 §1, 23 Dec). Drawing only. ----------
+  // First-drift grip test (Can, 24 Dec; 02 owns the values): ?grip=off|first|every, or the start-screen button.
+  var gripMode = (function () {
+    var m = /[?&]grip=(off|first|every)/.exec(location.search);
+    if (m) { LS.set('drifty.grip', m[1]); return m[1]; }
+    var v = LS.get('drifty.grip'); return v === 'first' || v === 'every' || v === 'off' ? v : null;
+  })();
   var camMode = (function () {
     var m = /[?&]cam=(fixed|follow)/.exec(location.search);
     if (m) { var v = m[1] === 'follow' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', v); return v; }
@@ -663,12 +670,19 @@
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
     items.push(['Style ' + styleId.toUpperCase(), function () { styleId = { e: 'a', a: 'f', f: 'e' }[styleId]; try { localStorage.setItem('drifty.style', styleId); } catch (e) {} applyStyle(); layout(); }]);
     items.push([camMode === 'follow_zoom' ? 'Cam: Follow' : 'Cam: Fixed', function () { camMode = camMode === 'fixed' ? 'follow_zoom' : 'fixed'; LS.set('drifty.cam', camMode); cam = null; }]);
+    var gm = cfg ? cfg['drift.first_mode'] : 'off';
+    items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', every: 'Grip: All' }[gm] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'every', every: 'off' }[cfg['drift.first_mode']] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
     if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
-    var total = items.length * bw + (items.length - 1) * gap;
-    if (total > W - 24) { bw = (W - 24 - (items.length - 1) * gap) / items.length; total = W - 24; }
-    var x = W / 2 - total / 2;
-    for (var i = 0; i < items.length; i++) addButton(items[i][0], x + i * (bw + gap), y, bw, 36, items[i][1]);
+    // Up to 3 buttons per row, so the labels stay readable on a 390 pt screen.
+    var perRow = 3;
+    for (var row = 0; row * perRow < items.length; row++) {
+      var part = items.slice(row * perRow, row * perRow + perRow), rbw = bw;
+      var total = part.length * rbw + (part.length - 1) * gap;
+      if (total > W - 24) { rbw = (W - 24 - (part.length - 1) * gap) / part.length; total = W - 24; }
+      var x = W / 2 - total / 2;
+      for (var i = 0; i < part.length; i++) addButton(part[i][0], x + i * (rbw + gap), y + row * 46, rbw, 36, part[i][1]);
+    }
     // version + config id, bottom
     text(Sim.VERSION + ' · cfg ' + Sim.configHash(cfg) + (VARIANT === 'tune' && Object.keys(tuneOverrides).length ? ' · tuned' : ''), W / 2, H - Math.max(safeBottom, 8) - 2, 10, ST().hud.dim, 'center', 600);
   }
