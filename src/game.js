@@ -531,22 +531,22 @@
     drawChevron(x, y, h, len, wid, nextDir, holding);
   }
 
-  function drawStyledCar(x, y, h) {
-    var st = ST(), k = L.ppm / 7.2, w = 26 * k, l = 40 * k;   // Art's A/F car: 40 x 26 pt, nose forward
-    ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h);
-    if (st.shadow === 'halo') { ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8 * k; }
-    else { ctx.save(); ctx.translate(1.5 * k, 2 * k); ctx.fillStyle = 'rgba(0,0,0,0.3)'; roundRect(-w / 2, -l / 2, w, l, w * 0.25); ctx.fill(); ctx.restore(); }
-    ctx.fillStyle = st.car; ctx.strokeStyle = st.carLine; ctx.lineWidth = 1.6 * k;
-    if (styleId === 'f') {   // flat-shaded polygon body
-      ctx.beginPath(); ctx.moveTo(0, -l / 2); ctx.lineTo(w / 2, -l * 0.28); ctx.lineTo(w / 2, l / 2); ctx.lineTo(-w / 2, l / 2); ctx.lineTo(-w / 2, -l * 0.28); ctx.closePath();
-      ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
-      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.moveTo(0, -l / 2); ctx.lineTo(w / 2, -l * 0.28); ctx.lineTo(w / 2, l / 2); ctx.lineTo(0, l / 2); ctx.closePath(); ctx.fill();
-    } else {
-      roundRect(-w / 2, -l / 2, w, l, w * 0.32); ctx.fill();
-      ctx.shadowColor = st.carLine; ctx.shadowBlur = 5 * k; ctx.stroke(); ctx.shadowBlur = 0;
+  // A and F cars: Art's own car designs from its StyleA / StyleF boards (Gate 0 canvas), drawn as
+  // vector sprites, nose up (board units: body 84 long). Replaced by Art's PNGs once they can be imported.
+  var STYLE_CAR = (function () {
+    var defs = '<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+    function img(b) {
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="300" viewBox="-32 -50 64 100">' + defs + b + '</svg>';
+      var im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); return im;
     }
-    ctx.fillStyle = st.glass; roundRect(-w * 0.34, -l * 0.22, w * 0.68, l * 0.2, w * 0.1); ctx.fill();
-    ctx.fillStyle = st.roof; roundRect(-w * 0.32, l * 0.02, w * 0.64, l * 0.24, w * 0.1); ctx.fill();
+    return { a: img('<rect x="-25" y="-31" width="11" height="19" rx="4" fill="#1A1424"/><rect x="14" y="-31" width="11" height="19" rx="4" fill="#1A1424"/><rect x="-25" y="13" width="11" height="19" rx="4" fill="#1A1424"/><rect x="14" y="13" width="11" height="19" rx="4" fill="#1A1424"/><rect x="-21" y="-42" width="42" height="84" rx="15" fill="#FF3CAC" stroke="#FFE45C" stroke-width="2" filter="url(#glow)"/><polygon points="-21,-27 0,-42 0,42 -21,27" fill="#C8207F" opacity="0.55"/><polygon points="0,-42 21,-27 9,-20" fill="#FFFFFF" opacity="0.22"/><polygon points="-15,-15 15,-15 12,-3 -12,-3" fill="#2DE2E6"/><rect x="-13" y="-3" width="26" height="22" rx="6" fill="#FF7CC8"/><polygon points="-11,21 11,21 14,29 -14,29" fill="#2DE2E6" opacity="0.9"/><circle cx="-12" cy="-37" r="3.6" fill="#FFF6C2"/><circle cx="12" cy="-37" r="3.6" fill="#FFF6C2"/><rect x="-20" y="34" width="40" height="6" rx="3" fill="#1A1424" opacity="0.85"/>'), f: img('<polygon points="-16,-36 22,-30 24,46 -14,46" fill="#000" opacity=".3"/><polygon points="-26,-30 -14,-30 -14,-12 -26,-12" fill="#151515"/><polygon points="14,-30 26,-30 26,-12 14,-12" fill="#151515"/><polygon points="-26,14 -14,14 -14,32 -26,32" fill="#151515"/><polygon points="14,14 26,14 26,32 14,32" fill="#151515"/><polygon points="-12,-44 12,-44 21,-30 21,36 14,42 -14,42 -21,36 -21,-30" fill="#F25C2A"/><polygon points="-12,-44 0,-44 0,42 -14,42 -21,36 -21,-30" fill="#B83A12"/><polygon points="-15,-16 15,-16 12,-3 -12,-3" fill="#2A3550"/><polygon points="-12,-3 12,-3 13,19 -13,19" fill="#FF9466"/><polygon points="-12,-3 0,-3 0,19 -13,19" fill="#B83A12" opacity=".6"/><polygon points="-12,21 12,21 15,30 -15,30" fill="#2A3550"/><polygon points="-15,-41 -8,-41 -8,-37 -15,-37" fill="#FFF6B0"/><polygon points="8,-41 15,-41 15,-37 8,-37" fill="#FFF6B0"/><polygon points="-24,34 24,34 24,41 -24,41" fill="#151515"/>') };
+  })();
+
+  function drawStyledCar(x, y, h) {
+    var k = L.ppm / 7.2, u = 40 * k / 84, im = STYLE_CAR[styleId];   // same 40 pt length as before
+    if (!im || !im.complete) return;
+    ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h);
+    ctx.drawImage(im, -32 * u, -50 * u, 64 * u, 100 * u);
     ctx.restore();
   }
 
