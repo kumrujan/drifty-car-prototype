@@ -45,10 +45,11 @@
     'skid.min_angle': 5,                // deg of slide before skid marks are drawn (visual only)
     // Camera test (02 game-design-tuning §1, 23 Dec). Drawing only: not replay-critical.
     'cam.mode': 'fixed',                // 'fixed' | 'follow_zoom' (the start-screen button overrides it per phone)
-    'cam.zoom_start': 1.3,              // zoom at the run start
+    'cam.zoom_start': 1.2,              // zoom at the run start (02, 24 Dec)
     'cam.zoom_full_at': 35,             // m/s: the whole arena is back on screen at this speed
     'cam.min_visible': 0.7,             // share of the arena that's always on screen (caps the zoom)
-    'cam.lead_s': 0.25                  // s of look-ahead in the direction of travel
+    'cam.lead_frac': 0.45,              // the view shifts toward travel by up to this share of its half-height
+    'cam.ahead_s': 0.8                  // fairness: always show at least this many seconds of travel ahead
   };
 
   // Slider panel metadata: [key, min, max, step]
@@ -80,7 +81,8 @@
     ['cam.zoom_start', 1, 1.6, 0.05],
     ['cam.zoom_full_at', 20, 50, 1],
     ['cam.min_visible', 0.5, 1, 0.05],
-    ['cam.lead_s', 0, 0.6, 0.05]
+    ['cam.lead_frac', 0.2, 0.5, 0.05],
+    ['cam.ahead_s', 0.6, 1.2, 0.05]
   ];
 
   // Keys whose values must stay identical between client and any future server-side replay check.

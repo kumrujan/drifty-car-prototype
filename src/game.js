@@ -412,13 +412,23 @@
       z -= 0.01;
     }
     z = Math.max(1, z);
-    // Look ahead: cam.lead_s alone (~5 m) can't keep the wall ahead on screen, so the view also
-    // shifts by up to 45% of its half-height toward the direction of travel (02 to tune).
-    var lead = Math.max(c['cam.lead_s'] * (r ? r.speed : 0), 0.45 * (vh / z) / 2);
-    var fx = x + (r ? Math.sin(r.velAngle) * lead : 0), fy = y + (r ? -Math.cos(r.velAngle) * lead : 0);
-    var hw = Math.max(0, bw / 2 - vw / z / 2), hh = Math.max(0, bh / 2 - vh / z / 2);
-    fx = Math.min(hw, Math.max(-hw, fx)); fy = Math.min(hh, Math.max(-hh, fy));   // never show past the walls
-    return { x: fx, y: fy, z: z };
+    var sp = r ? r.speed : 0, dx = r ? Math.sin(r.velAngle) : 0, dy = r ? -Math.cos(r.velAngle) : -1;
+    function place(zz) {
+      var lead = c['cam.lead_frac'] * (vh / zz) / 2;
+      var fx = x + dx * lead, fy = y + dy * lead;
+      var hw = Math.max(0, bw / 2 - vw / zz / 2), hh = Math.max(0, bh / 2 - vh / zz / 2);
+      return { x: Math.min(hw, Math.max(-hw, fx)), y: Math.min(hh, Math.max(-hh, fy)), z: zz };
+    }
+    // Fairness (02, cam.ahead_s): the point the car reaches in ahead_s must be on screen with a margin,
+    // or the camera zooms out further until it is (down to the whole arena at z = 1).
+    var ahead = sp * c['cam.ahead_s'], tx = x + dx * ahead, ty = y + dy * ahead, m = 2;
+    var p = place(z);
+    for (var it = 0; it < 40 && z > 1; it++) {
+      if (Math.abs(tx - p.x) <= vw / z / 2 - m && Math.abs(ty - p.y) <= vh / z / 2 - m) break;
+      z = Math.max(1, z - 0.01); p = place(z);
+    }
+    return p;
+
   }
 
   function applyCamera(alpha, r) {
