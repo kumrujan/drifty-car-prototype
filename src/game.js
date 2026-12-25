@@ -259,7 +259,7 @@
   // ---------- game state ----------
   var state = 'ready';        // ready | run | crash | result | paused
   var run = null, prev = null, runStartWall = 0, crashWall = 0, lastEndWall = 0, lastRun = null;
-  var ghostSamples = [], wheelPrev = null, flares = [], newBest = false, runsThisSession = 0;
+  var ghostSamples = [], wheelPrev = null, flares = [], smoke = [], newBest = false, runsThisSession = 0;
   var buttons = [];           // canvas buttons on ready/result screens
 
   function newSeed() { return (Math.floor(performance.now() * 1000) ^ (Date.now() >>> 0) ^ Math.floor(Math.random() * 4294967296)) >>> 0; }
@@ -271,7 +271,7 @@
     run = Sim.createRun(cfg, newSeed());
     prev = snapshot(run);
     ghostSamples = [];
-    wheelPrev = null; flares = []; newBest = false;
+    wheelPrev = null; flares = []; smoke = []; newBest = false;
     clearSkids();
     var now = performance.now();
     run.retryMs = lastEndWall ? Math.round(now - lastEndWall) : null;
@@ -352,7 +352,7 @@
     var w = [run.x - fx * back + rx * side, run.y - fy * back + ry * side, run.x - fx * back - rx * side, run.y - fy * back - ry * side];
     if (wheelPrev && slipDeg > run.cfg['skid.min_angle']) {
       var alpha = Math.min(0.6, 0.12 + slipDeg / 60);
-      skidCtx.strokeStyle = 'rgba(' + C.skid + ',' + (styleId === 'e' ? alpha : Math.min(alpha, ST().skidAlpha)).toFixed(3) + ')';
+      skidCtx.strokeStyle = 'rgba(' + skidRgb() + ',' + (styleId === 'e' ? alpha : Math.min(alpha, ST().skidAlpha)).toFixed(3) + ')';
       skidCtx.lineWidth = Math.max(1, 0.38 * L.ppm);
       skidCtx.beginPath();
       skidCtx.moveTo(sx(wheelPrev[0]), sy(wheelPrev[1])); skidCtx.lineTo(sx(w[0]), sy(w[1]));
@@ -360,6 +360,12 @@
       skidCtx.stroke();
     }
     wheelPrev = w;
+    // Smoke (drawing only): thickens with the slide angle, capped so it never hides the car or the wall.
+    if (slipDeg > run.cfg['skid.min_angle'] + 4 && smoke.length < 60 && Math.random() < Math.min(0.9, slipDeg / 40)) {
+      var side2 = Math.random() < 0.5 ? 0 : 2;
+      smoke.push({ x: w[side2], y: w[side2 + 1], vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 1.2,
+                   r0: 0.5 + slipDeg / 90, t: performance.now(), life: 600 + Math.random() * 300, a: Math.min(0.32, 0.1 + slipDeg / 160) });
+    }
     // near-miss feedback: a flare on the wall (never sparks: sparks read as contact)
     var ev = run.events[run.events.length - 1];
     if (ev && ev[0] === run.tick && ev[1] === 'near') {
@@ -492,6 +498,15 @@
     ctx.drawImage(skidLayer, L.box.x, L.box.y, L.box.w, L.box.h);
 
     var r = run;
+    // smoke puffs (under the car, over the skids)
+    var SMOKE = { e: '170,165,160', a: '150,110,220', f: '190,190,190' }[styleId];
+    for (var si = smoke.length - 1; si >= 0; si--) {
+      var p = smoke[si], age = (now - p.t) / p.life;
+      if (age > 1) { smoke.splice(si, 1); continue; }
+      var px = p.x + p.vx * age, py = p.y + p.vy * age;
+      ctx.fillStyle = 'rgba(' + SMOKE + ',' + (p.a * (1 - age)).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(sx(px), sy(py), (p.r0 + age * 1.6) * L.ppm, 0, Math.PI * 2); ctx.fill();
+    }
     // flares
     for (var i = flares.length - 1; i >= 0; i--) {
       var f = flares[i], age = (now - f.t) / 450;
@@ -534,6 +549,20 @@
     if (m) { LS.set('drifty.car', m[1]); return m[1]; }
     return LS.get('drifty.car') || 'a';
   })();
+
+  // Per-car engine voice and skid colour (Can, 25 Dec: cars must look AND sound different; cosmetic only).
+  // Placeholder voices for three launch cars until Art's distinct sprites and sound spec land.
+  // f = base + perMs x speed (Hz); sub = second oscillator's pitch ratio; cut = low-pass base + perMs x speed.
+  var CAR_PROFILES = {
+    a: { name: 'Ume',    voice: { t1: 'sawtooth', t2: 'square',   sub: 0.5, base: 38, perMs: 3.2, cut: 420, cutPerMs: 34, detune: 9,  gain: 0.10 },
+         skid: { e: '60,40,48',  a: '45,226,230', f: '43,43,48' } },
+    b: { name: 'Matcha', voice: { t1: 'sawtooth', t2: 'sawtooth', sub: 0.5, base: 26, perMs: 2.2, cut: 300, cutPerMs: 24, detune: 28, gain: 0.12 },
+         skid: { e: '38,58,44',  a: '255,60,172', f: '52,60,44' } },
+    c: { name: 'Yuzu',   voice: { t1: 'square',   t2: 'triangle', sub: 2.0, base: 58, perMs: 4.4, cut: 700, cutPerMs: 46, detune: 4,  gain: 0.08 },
+         skid: { e: '72,60,30',  a: '255,228,92', f: '70,62,40' } }
+  };
+  function carProfile() { return CAR_PROFILES[carVariant] || CAR_PROFILES.a; }
+  function skidRgb() { var p = carProfile(); return (p.skid && p.skid[styleId]) || C.skid; }
 
   function drawCar(x, y, h, ghost, nextDir, holding) {
     var len = cfg['car.length'] * L.ppm, wid = cfg['car.width'] * L.ppm;
@@ -705,7 +734,7 @@
     items.push([{ fixed: 'Cam: Fixed', follow_zoom: 'Cam: Follow', chase_rotate: 'Cam: Chase' }[camMode], function () { camMode = { fixed: 'follow_zoom', follow_zoom: 'chase_rotate', chase_rotate: 'fixed' }[camMode]; LS.set('drifty.cam', camMode); cam = null; chase = null; }]);
     var gm = cfg ? cfg['drift.first_mode'] : 'off';
     items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', every: 'Grip: All' }[gm] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'every', every: 'off' }[cfg['drift.first_mode']] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
-    if (sprites.a) items.push(['Car ' + carVariant.toUpperCase(), function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
+    items.push(['Car: ' + carProfile().name, function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     // Up to 3 buttons per row, so the labels stay readable on a 390 pt screen.
     var perRow = 3;
@@ -775,12 +804,17 @@
       muted: function () { return muted; },
       toggle: function () { muted = !muted; LS.set('drifty.muted', muted ? '1' : '0'); if (master) master.gain.value = muted ? 0 : 0.55; },
       suspend: function (hidden) { try { if (!ac) return; if (hidden) ac.suspend(); else ac.resume(); } catch (e) {} },
-      runStart: function () { if (!ac) return; engGain.gain.setTargetAtTime(0.16, ac.currentTime, 0.05); },
+      runStart: function () {
+        if (!ac) return;
+        var v = carProfile().voice;   // this car's engine voice
+        eng1.type = v.t1; eng2.type = v.t2; eng2.detune.value = v.detune;
+        engGain.gain.setTargetAtTime(v.gain, ac.currentTime, 0.05);
+      },
       update: function (r) {
         if (!ac) return;
-        var t = ac.currentTime, f = 38 + r.speed * 3.2;
-        eng1.frequency.setTargetAtTime(f, t, 0.04); eng2.frequency.setTargetAtTime(f * 0.5, t, 0.04);
-        engFilter.frequency.setTargetAtTime(500 + r.speed * 40, t, 0.05);
+        var v = carProfile().voice, t = ac.currentTime, f = v.base + r.speed * v.perMs;
+        eng1.frequency.setTargetAtTime(f, t, 0.04); eng2.frequency.setTargetAtTime(f * v.sub, t, 0.04);
+        engFilter.frequency.setTargetAtTime(v.cut + r.speed * v.cutPerMs, t, 0.05);
         var slip = Math.min(1, Math.abs(r.slip) / 0.6);
         tyreGain.gain.setTargetAtTime(slip > 0.12 ? slip * 0.22 : 0, t, 0.04);
         tyreFilter.frequency.setTargetAtTime(1400 + slip * 900, t, 0.05);
