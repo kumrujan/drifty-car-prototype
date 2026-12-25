@@ -917,6 +917,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     s.at = new Date().toISOString();
     s.variant = VARIANT;
     s.car = sprites[carVariant] ? carVariant : 'drawn';
+    s.carId = carId;
     s.cam = camMode;
     s.style = styleId;
     s.grip = cfg['drift.first_mode'];
@@ -1178,19 +1179,24 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     return LS.get('drifty.car') || 'a';
   })();
 
-  // Per-car engine voice and skid colour (Can, 25 Dec: cars must look AND sound different; cosmetic only).
-  // Placeholder voices for three launch cars until Art's distinct sprites and sound spec land.
-  // f = base + perMs x speed (Hz); sub = second oscillator's pitch ratio; cut = low-pass base + perMs x speed.
+  // Per-car engine voice and skid colour: Art's neon-v1 tokens (tokens.a.json -> cars.<car>), 25 Dec.
+  // Cosmetic only. Voice: two oscillators (t2 at sub x pitch, level g2), low-pass cut + cutPerMs x speed,
+  // optional amplitude LFO (lfoHz, lfoDepth). Skid colours are Art's for Neon Night; E and F keep their own.
   var CAR_PROFILES = {
-    a: { name: 'Ume',    voice: { t1: 'sawtooth', t2: 'square',   sub: 0.5, base: 38, perMs: 3.2, cut: 420, cutPerMs: 34, detune: 9,  gain: 0.10 },
-         skid: { e: '60,40,48',  a: '45,226,230', f: '43,43,48' } },
-    b: { name: 'Matcha', voice: { t1: 'sawtooth', t2: 'sawtooth', sub: 0.5, base: 26, perMs: 2.2, cut: 300, cutPerMs: 24, detune: 28, gain: 0.12 },
-         skid: { e: '38,58,44',  a: '255,60,172', f: '52,60,44' } },
-    c: { name: 'Yuzu',   voice: { t1: 'square',   t2: 'triangle', sub: 2.0, base: 58, perMs: 4.4, cut: 700, cutPerMs: 46, detune: 4,  gain: 0.08 },
-         skid: { e: '72,60,30',  a: '255,228,92', f: '70,62,40' } }
+    ume:    { name: 'Ume',    voice: { t1: 'sawtooth', t2: 'sawtooth', sub: 1,   g2: 0.6, detune: 7,  base: 55, perMs: 4.2, cut: 600, cutPerMs: 22, lfoHz: 0,  lfoDepth: 0 },    skidA: '255,60,172' },
+    matcha: { name: 'Matcha', voice: { t1: 'square',   t2: 'sawtooth', sub: 1,   g2: 0.6, detune: 4,  base: 42, perMs: 3.4, cut: 480, cutPerMs: 18, lfoHz: 0,  lfoDepth: 0 },    skidA: '157,255,92' },
+    yuzu:   { name: 'Yuzu',   voice: { t1: 'pulse25',  t2: null,       sub: 1,   g2: 0,   detune: 0,  base: 78, perMs: 5.2, cut: 900, cutPerMs: 26, lfoHz: 18, lfoDepth: 0.3 },  skidA: '255,177,61' },
+    ramune: { name: 'Ramune', voice: { t1: 'sawtooth', t2: 'sine',     sub: 0.5, g2: 0.5, detune: 0,  base: 46, perMs: 3.8, cut: 520, cutPerMs: 20, lfoHz: 0,  lfoDepth: 0 },    skidA: '155,123,255' },
+    mochi:  { name: 'Mochi',  voice: { t1: 'triangle', t2: 'sawtooth', sub: 1,   g2: 0.6, detune: 10, base: 64, perMs: 4.6, cut: 700, cutPerMs: 24, lfoHz: 7,  lfoDepth: 0.15 }, skidA: '255,255,255' }
   };
-  function carProfile() { return CAR_PROFILES[carVariant] || CAR_PROFILES.a; }
-  function skidRgb() { var p = carProfile(); return (p.skid && p.skid[styleId]) || C.skid; }
+  var CAR_ORDER = ['ume', 'matcha', 'yuzu', 'ramune', 'mochi'];
+  var carId = (function () {
+    var m = /[?&]carid=(ume|matcha|yuzu|ramune|mochi)/.exec(location.search);
+    if (m) { LS.set('drifty.carid', m[1]); return m[1]; }
+    var v = LS.get('drifty.carid'); return CAR_PROFILES[v] ? v : 'ume';
+  })();
+  function carProfile() { return CAR_PROFILES[carId] || CAR_PROFILES.ume; }
+  function skidRgb() { return styleId === 'a' ? carProfile().skidA : C.skid; }
 
   function drawCar(x, y, h, ghost, nextDir, holding) {
     var len = cfg['car.length'] * L.ppm, wid = cfg['car.width'] * L.ppm;
@@ -1362,7 +1368,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     items.push([{ fixed: 'Cam: Fixed', follow_zoom: 'Cam: Follow', chase_rotate: 'Cam: Chase' }[camMode], function () { camMode = { fixed: 'follow_zoom', follow_zoom: 'chase_rotate', chase_rotate: 'fixed' }[camMode]; LS.set('drifty.cam', camMode); cam = null; chase = null; }]);
     var gm = cfg ? cfg['drift.first_mode'] : 'off';
     items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', every: 'Grip: All' }[gm] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'every', every: 'off' }[cfg['drift.first_mode']] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
-    items.push(['Car: ' + carProfile().name, function () { carVariant = { a: 'b', b: 'c', c: 'a' }[carVariant]; LS.set('drifty.car', carVariant); }]);
+    items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     // Up to 3 buttons per row, so the labels stay readable on a 390 pt screen.
     var perRow = 3;
@@ -1396,7 +1402,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
 
   // ---------- sound: engine + tyre synthesised in code (placeholder) ----------
   var audio = (function () {
-    var ac = null, master, eng1, eng2, engGain, engFilter, noiseSrc, tyreGain, tyreFilter;
+    var ac = null, master, eng1, eng2, eng2Gain, engGain, engFilter, noiseSrc, tyreGain, tyreFilter, lfo, lfoGain, pulse25 = null;
     var muted = LS.get('drifty.muted') === '1';
     try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
     function init() {
@@ -1408,8 +1414,14 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
       engGain = ac.createGain(); engGain.gain.value = 0;
       eng1 = ac.createOscillator(); eng1.type = 'sawtooth';
       eng2 = ac.createOscillator(); eng2.type = 'square'; eng2.detune.value = 9;
-      var g2 = ac.createGain(); g2.gain.value = 0.35;
-      eng1.connect(engFilter); eng2.connect(g2); g2.connect(engFilter); engFilter.connect(engGain); engGain.connect(master);
+      eng2Gain = ac.createGain(); eng2Gain.gain.value = 0.35;
+      eng1.connect(engFilter); eng2.connect(eng2Gain); eng2Gain.connect(engFilter); engFilter.connect(engGain); engGain.connect(master);
+      lfo = ac.createOscillator(); lfo.frequency.value = 0; lfoGain = ac.createGain(); lfoGain.gain.value = 0;
+      lfo.connect(lfoGain); lfoGain.connect(engGain.gain); lfo.start();
+      // 25% pulse wave (Yuzu) as a Fourier series
+      var N = 32, re = new Float32Array(N), im = new Float32Array(N);
+      for (var n = 1; n < N; n++) re[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * 0.25);
+      pulse25 = ac.createPeriodicWave(re, im);
       eng1.start(); eng2.start();
       var buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0);
       for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -1434,9 +1446,12 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
       suspend: function (hidden) { try { if (!ac) return; if (hidden) ac.suspend(); else ac.resume(); } catch (e) {} },
       runStart: function () {
         if (!ac) return;
-        var v = carProfile().voice;   // this car's engine voice
-        eng1.type = v.t1; eng2.type = v.t2; eng2.detune.value = v.detune;
-        engGain.gain.setTargetAtTime(v.gain, ac.currentTime, 0.05);
+        var v = carProfile().voice, lvl = 0.1;   // this car's engine voice (tamed level, Art specs 3.1b)
+        if (v.t1 === 'pulse25') eng1.setPeriodicWave(pulse25); else eng1.type = v.t1;
+        if (v.t2) eng2.type = v.t2;
+        eng1.detune.value = -v.detune; eng2.detune.value = v.detune; eng2Gain.gain.value = v.g2;
+        lfo.frequency.value = v.lfoHz; lfoGain.gain.value = lvl * v.lfoDepth;
+        engGain.gain.setTargetAtTime(lvl, ac.currentTime, 0.05);
       },
       update: function (r) {
         if (!ac) return;
@@ -1449,7 +1464,7 @@ window.DRIFTY_SPRITES = {"ume-v0-a":"data:image/png;base64,iVBORw0KGgoAAAANSUhEU
       },
       crash: function () {
         if (!ac) return;
-        engGain.gain.setTargetAtTime(0, ac.currentTime, 0.03); tyreGain.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+        engGain.gain.setTargetAtTime(0, ac.currentTime, 0.03); tyreGain.gain.setTargetAtTime(0, ac.currentTime, 0.02); lfoGain.gain.value = 0;
         blip(160, 0.35, 'square', 0.5, 40); blip(90, 0.25, 'sawtooth', 0.4, 30);
       },
       finish: function () {
