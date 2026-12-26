@@ -57,7 +57,10 @@
     if (VARIANT === 'a') v['run.end_mode'] = 'timed60';
     if (VARIANT === 'b') v['run.end_mode'] = 'endless';
     if (VARIANT === 'pick') v['run.end_mode'] = LS.get('drifty.pick') === 'a' ? 'timed60' : 'endless';
-    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null, gripOverride(), warmMode === 'warm' ? { 'speed.warmup_rise': 0.25 } : null);
+    // /next/ plays core feel v1 (02, locked 25 Dec): near miss 1.5 m / 0.2 s, re-arm 2.0 m. /b/ stays on playtest-1.
+    var core = BOOT.next ? { 'nearmiss.gap': 1.5, 'nearmiss.min_time': 0.2, 'nearmiss.rearm_m': 2.0 } : null;
+    cfg = Sim.mergeConfig(remoteCfg, v, core, VARIANT === 'tune' ? tuneOverrides : null, gripOverride(),
+      warmMode === 'warm' ? { 'speed.warmup_rise': 0.25 } : null, easyMode ? { 'speed.rise_delay': easyMode } : null);
     mode = cfg['run.end_mode'] === 'timed60' ? 'timed60' : 'endless';
   }
 
@@ -295,6 +298,7 @@
     s.style = styleId;
     s.grip = gripMode || cfg['drift.first_mode'];
     s.warmup = cfg['speed.warmup_rise'];
+    s.easy = cfg['speed.rise_delay'];
     s.chaseZoom = camMode === 'chase_rotate' ? chaseZoom : null;
     s.retryMs = run.retryMs;
     s.session = sessionId;
@@ -414,6 +418,12 @@
     if (gripMode === 'first062') return { 'drift.first_mode': 'first', 'drift.first_grip_min': 0.62, 'drift.first_grip_max': 0.62 };
     return { 'drift.first_mode': gripMode };
   }
+  // Easy-start test (02, 26 Dec, Can's "easy part ~30 s"): top and minimum speed stay flat for 20 or 30 s.
+  var easyMode = (function () {
+    var m = /[?&]easy=(off|20|30)(?![0-9])/.exec(location.search);
+    if (m) { LS.set('drifty.easy', m[1]); return m[1] === 'off' ? 0 : +m[1]; }
+    var v = LS.get('drifty.easy'); return v === '20' ? 20 : v === '30' ? 30 : 0;
+  })();
   // Chase-zoom test (Can, 26 Dec 13:34: "zoom out a bit"): the chase view's width x 1 / 1.25 / 1.5.
   var chaseZoom = (function () {
     var m = /[?&]chasezoom=(1\.25|1\.5|1)(?![0-9.])/.exec(location.search);
@@ -459,7 +469,7 @@
       chase.th += Math.max(-maxStep, Math.min(maxStep, stepA));
     }
     // Zoom from the view width rule: half width = max(17, 0.6 x speed + 2) m.
-    var hw = Math.max(c['cam.chase_hw_min'], c['cam.chase_hw_per_ms'] * r.speed + c['cam.chase_hw_add']) * chaseZoom;
+    var hw = Math.min(27, Math.max(c['cam.chase_hw_min'], c['cam.chase_hw_per_ms'] * r.speed + c['cam.chase_hw_add']) * chaseZoom);   // cam.chase_hw_max 27 m (02 §5); fairness may still widen it
     var z = (vw / 2) / hw, cy = c['cam.chase_car_y'];
     // Both futures must stay on screen with a 2 m margin, or the view zooms out (never rotates faster).
     if (state === 'run') {
@@ -584,6 +594,16 @@
     ctx.restore();
     if (crashFx && neonCrash()) drawCrashFlash(now);
     drawHud(now);
+    // "Speed up!" callout when the easy-start plateau ends (02 spec §6)
+    if (run && state === 'run' && cfg['speed.rise_delay'] > 0) {
+      var tr = run.tick * Sim.DT - cfg['speed.rise_delay'];
+      if (tr >= 0 && tr < 1.2) {
+        if (!run._speedUp) { run._speedUp = true; audio.near(); vibrate(20); }
+        ctx.save(); ctx.globalAlpha = tr < 0.9 ? 1 : (1.2 - tr) / 0.3;
+        text('SPEED UP!', W / 2, L.hudTop + L.hudH + 46, 30, styleId === 'a' ? '#FFE45C' : C.ink, 'center', 900);
+        ctx.restore();
+      }
+    }
     buttons = [];
     if (state === 'ready') drawReady();
     if (state === 'paused') drawCenterCard(['Paused', 'Touch to resume'], null);
@@ -887,7 +907,8 @@
     var gl = gripMode || (gm === 'off' ? 'off' : gm);
     items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: All' }[gl] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'first062', first062: 'every', every: 'off' }[gl] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
     if (camMode === 'chase_rotate') items.push([{ 1: 'Zoom: 1x', 1.25: 'Zoom: 1.25x', 1.5: 'Zoom: 1.5x' }[chaseZoom], function () { chaseZoom = { 1: 1.25, 1.25: 1.5, 1.5: 1 }[chaseZoom]; LS.set('drifty.chasezoom', String(chaseZoom)); }]);
-    items.push([warmMode === 'warm' ? 'Warm-up' : 'Start: Std', function () { warmMode = warmMode === 'warm' ? 'normal' : 'warm'; LS.set('drifty.start', warmMode); buildConfig(); }]);
+    items.push([easyMode ? 'Easy: ' + easyMode + ' s' : 'Easy: Off', function () { easyMode = { 0: 20, 20: 30, 30: 0 }[easyMode]; LS.set('drifty.easy', easyMode ? String(easyMode) : 'off'); buildConfig(); }]);
+    // Warm-up button removed 26 Dec (Can: no warm-up start); ?start=warm still works for 02.
     items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     // Up to 4 buttons per row, so the labels stay readable on a 390 pt screen.

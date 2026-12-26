@@ -40,7 +40,7 @@ function write(f, s) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.wr
 const dist = path.join(root, 'docs'); // GitHub Pages serves main /docs
 write(path.join(dist, 'a/index.html'), page({ appTitle: 'Time Attack', title: 'Drifty Car · A · Time Attack', icon: '../icon-a.png', boot: { variant: 'a', base: '../' } }));
 write(path.join(dist, 'b/index.html'), page({ appTitle: 'Endless Drift', title: 'Drifty Car · B · Endless Drift', icon: '../icon-b.png', boot: { variant: 'b', base: '../' } }));
-write(path.join(dist, 'next/index.html'), page({ appTitle: 'Drifty Next', title: 'Drifty Car · next (preview)', icon: '../icon-b.png', boot: { variant: 'b', base: '../' } }));
+write(path.join(dist, 'next/index.html'), page({ appTitle: 'Drifty Next', title: 'Drifty Car · next (preview)', icon: '../icon-b.png', boot: { variant: 'b', base: '../', next: true } }));
 write(path.join(dist, 'tune/index.html'), page({ appTitle: 'Drifty Tune', title: 'Drifty Car · tuning', icon: '../icon-t.png', boot: { variant: 'tune', base: '../' } }));
 fs.copyFileSync(path.join(root, 'config.json'), path.join(dist, 'config.json'));
 write(path.join(dist, '.nojekyll'), '');

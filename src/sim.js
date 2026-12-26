@@ -26,6 +26,8 @@
     'speed.cap_rise': 0.25,             // m/s per s, variant B
     'speed.warmup_rise': 0,             // extra m/s per s for the first warmup_time s (02, 26 Dec: 0.25 to try; 0 = playtest-1)
     'speed.warmup_time': 15,            // s
+    'speed.rise_delay': 0,              // s the top and minimum speed stay flat before rising (02, 26 Dec: "easy part"; 0 = playtest-1)
+    'nearmiss.rearm_m': 0,              // m: a near miss re-arms only once the car is this far from the wall (0 = leaving the gap; core feel v1: 2.0)
     'speed.cap_ceiling': null,          // m/s, variant B; null (or 0) = no ceiling (02, 19 Dec)
     'speed.start': 20,                  // m/s (14 in 02's table v0; raised after Can's feel note 19 Dec)
     'speed.accel_straight': 6,          // m/s^2 while not sliding
@@ -77,6 +79,7 @@
     ['speed.cap_start', 12, 28, 0.5],
     ['speed.cap_rise', 0, 1, 0.01],
     ['speed.warmup_rise', 0, 1, 0.05],
+    ['speed.rise_delay', 0, 40, 1],
     ['speed.warmup_time', 0, 30, 1],
     ['speed.cap_ceiling', 0, 80, 0.5],   // 0 = no ceiling
     ['speed.start', 6, 22, 0.5],
@@ -495,13 +498,14 @@
     var t = r.tick * DT;
     if (r.mode === 'endless') {
       var ceil = c['speed.cap_ceiling'];
-      r.cap = c['speed.cap_start'] + c['speed.cap_rise'] * t + c['speed.warmup_rise'] * Math.min(t, c['speed.warmup_time']);
+      var te = Math.max(0, t - c['speed.rise_delay']);
+      r.cap = c['speed.cap_start'] + c['speed.cap_rise'] * te + c['speed.warmup_rise'] * Math.min(t, c['speed.warmup_time']);
       if (ceil != null && ceil > 0) r.cap = Math.min(ceil, r.cap);
     }
     var sf = Math.min(1, Math.abs(r.slip) / (Math.max(1, c['drift.full_scrub_angle']) * Math.PI / 180));
     r.speed += (c['speed.accel_straight'] * (1 - sf) - c['speed.scrub_drift'] * sf) * DT;
     var vmin = c['speed.min'];
-    if (r.mode === 'endless' && c['speed.min_rise'] > 0) vmin = Math.min(r.cap, vmin + c['speed.min_rise'] * t);
+    if (r.mode === 'endless' && c['speed.min_rise'] > 0) vmin = Math.min(r.cap, vmin + c['speed.min_rise'] * Math.max(0, t - c['speed.rise_delay']));
     r.speed = Math.min(r.cap, Math.max(vmin, r.speed));
 
     // Move along the direction of travel.
@@ -524,7 +528,7 @@
       if (!r.nearCounted && r.nearTime >= c['nearmiss.min_time']) {
         r.nearCounted = true; r.nearMisses++; r.events.push([r.tick, 'near']);
       }
-    } else { r.nearTime = 0; r.nearCounted = false; }
+    } else { r.nearTime = 0; if (cl.clear > Math.max(c['nearmiss.gap'], c['nearmiss.rearm_m'])) r.nearCounted = false; }
 
     // Variant A: the clock. A crash on the final tick is still a crash (checked first).
     if (r.mode === 'timed60' && r.tick >= Math.round(c['run.duration'] * HZ)) {
