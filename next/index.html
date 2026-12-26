@@ -1092,8 +1092,10 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
   // First-drift grip test (Can, 24 Dec; 02 owns the values): ?grip=off|first|every, or the start-screen button.
   var gripMode = (function () {
     var m = /[?&]grip=(off|first062|first|every)/.exec(location.search);
-    if (m) { LS.set('drifty.grip', m[1]); return m[1]; }
-    var v = LS.get('drifty.grip'); return { off: 1, first: 1, first062: 1, every: 1 }[v] ? v : null;
+    if (m) { LS.set('drifty.grip27', m[1]); return m[1]; }
+    // Can's core feel (27 Dec 01:19): grip "All" is the /next/ default. New storage keys (…27) so a setting
+    // saved before that decision (warm-up, easy, grip) can't carry over.
+    var v = LS.get('drifty.grip27'); return { off: 1, first: 1, first062: 1, every: 1 }[v] ? v : (BOOT.next ? 'every' : null);
   })();
   function gripOverride() {
     if (!gripMode) return null;
@@ -1103,8 +1105,8 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
   // Easy-start test (02, 26 Dec, Can's "easy part ~30 s"): top and minimum speed stay flat for 20 or 30 s.
   var easyMode = (function () {
     var m = /[?&]easy=(off|20|30)(?![0-9])/.exec(location.search);
-    if (m) { LS.set('drifty.easy', m[1]); return m[1] === 'off' ? 0 : +m[1]; }
-    var v = LS.get('drifty.easy'); return v === '20' ? 20 : v === '30' ? 30 : 0;
+    if (m) { LS.set('drifty.easy27', m[1]); return m[1] === 'off' ? 0 : +m[1]; }
+    var v = LS.get('drifty.easy27'); return v === '20' ? 20 : v === '30' ? 30 : 0;
   })();
   // Centre-block test (Can, 26 Dec 22:19 / 22:21): a block in the middle, start moved to the left lane.
   var BLOCK_ORDER = ['none', 'round', 'small', 'oval', 'stadium'];
@@ -1118,22 +1120,24 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
   // 02's tuned block size (27 Dec): ?blocksize=1|0.85, or the Size button. 1 = the 16 x 40 Can chose.
   var blockSize = (function () {
     var m = /[?&]blocksize=(0\.85|1)(?![0-9.])/.exec(location.search);
-    if (m) { LS.set('drifty.blocksize', m[1]); return +m[1]; }
-    return LS.get('drifty.blocksize') === '0.85' ? 0.85 : 1;
+    if (m) { LS.set('drifty.blocksize27', m[1]); return +m[1]; }
+    return LS.get('drifty.blocksize27') === '0.85' ? 0.85 : 1;
   })();
   function blockKey() { return blockMode === 'oval' && blockSize === 0.85 ? 'oval85' : blockMode; }
   // Test switches that change the rules and aren't approved (bible 27 Dec 01:12: show clearly which are on).
   function testSwitches() {
-    var on = [], g = gripMode && gripMode !== 'off' ? gripMode : null;
-    if (g) on.push({ first: 'Grip 1st', first062: 'Grip 0.62', every: 'Grip All' }[g]);
+    var on = [], g = BOOT.next ? (gripMode !== 'every' ? gripMode || 'off' : null) : (gripMode && gripMode !== 'off' ? gripMode : null);
+    if (g) on.push({ off: 'Grip Normal', first: 'Grip 1st', first062: 'Grip 0.62', every: 'Grip All' }[g]);
+    if (blockKey() !== 'oval') on.push('Block ' + blockKey());
     if (warmMode === 'warm') on.push('Warm-up');
     if (easyMode) on.push('Easy ' + easyMode + ' s');
     return on;
   }
   function resetTests() {
-    gripMode = 'off'; LS.set('drifty.grip', 'off');
-    warmMode = 'normal'; LS.set('drifty.start', 'normal');
-    easyMode = 0; LS.set('drifty.easy', 'off');
+    gripMode = BOOT.next ? 'every' : 'off'; LS.set('drifty.grip27', gripMode);
+    blockMode = 'oval'; LS.set('drifty.block2', 'oval'); blockSize = 1; LS.set('drifty.blocksize27', '1');
+    warmMode = 'normal'; LS.set('drifty.start27', 'normal');
+    easyMode = 0; LS.set('drifty.easy27', 'off');
     buildConfig();
   }
   function blockSpec() { return Sim.BLOCKS[cfg && cfg['arena.block']] || null; }
@@ -1203,8 +1207,8 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
   // Warm-up test (02, 26 Dec: "starts a bit slow"): the top speed rises 0.25 m/s per s faster for 15 s.
   var warmMode = (function () {
     var m = /[?&]start=(normal|warm)/.exec(location.search);
-    if (m) { LS.set('drifty.start', m[1]); return m[1]; }
-    return LS.get('drifty.start') === 'warm' ? 'warm' : 'normal';
+    if (m) { LS.set('drifty.start27', m[1]); return m[1]; }
+    return LS.get('drifty.start27') === 'warm' ? 'warm' : 'normal';
   })();
   var camMode = (function () {
     var m = /[?&]cam=(fixed|follow|chase)/.exec(location.search);
@@ -1684,13 +1688,13 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
     items.push([{ fixed: 'Cam: Fixed', follow_zoom: 'Cam: Follow', chase_rotate: 'Cam: Chase' }[camMode], function () { camMode = { fixed: 'follow_zoom', follow_zoom: 'chase_rotate', chase_rotate: 'fixed' }[camMode]; LS.set('drifty.cam', camMode); cam = null; chase = null; }]);
     var gm = cfg ? cfg['drift.first_mode'] : 'off';
     var gl = gripMode || (gm === 'off' ? 'off' : gm);
-    items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: All' }[gl] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'first062', first062: 'every', every: 'off' }[gl] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
+    items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: All' }[gl] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'first062', first062: 'every', every: 'off' }[gl] || 'first'; LS.set('drifty.grip27', gripMode); buildConfig(); }]);
     if (camMode === 'chase_rotate') items.push([{ 1: 'Zoom: 1x', 1.25: 'Zoom: 1.25x', 1.5: 'Zoom: 1.5x' }[chaseZoom], function () { chaseZoom = { 1: 1.25, 1.25: 1.5, 1.5: 1 }[chaseZoom]; LS.set('drifty.chasezoom', String(chaseZoom)); }]);
     // Easy and Warm-up buttons removed (Can turned both down, 26 Dec); ?easy= and ?start=warm still work for 02,
     // and either one shows in the yellow test line above the buttons while it's on.
     items.push([{ none: 'Block: Off', round: 'Block: Round', small: 'Block: Small', oval: 'Block: Oval', stadium: 'Block: Stad.' }[blockMode], function () { blockMode = BLOCK_ORDER[(BLOCK_ORDER.indexOf(blockMode) + 1) % BLOCK_ORDER.length]; LS.set('drifty.block2', blockMode); buildConfig(); loadBest(); layout(); run = null; }]);
-    if (blockMode === 'oval') items.push([blockSize === 0.85 ? 'Size: 13.6x34' : 'Size: 16x40', function () { blockSize = blockSize === 0.85 ? 1 : 0.85; LS.set('drifty.blocksize', String(blockSize)); buildConfig(); loadBest(); layout(); run = null; }]);
-    if (testSwitches().length) items.push(['Reset tests', resetTests, 'primary']);
+    // Size button removed (Can, 27 Dec 01:19: 16 x 40 stays); ?blocksize=0.85 still works for 02.
+    if (testSwitches().length) items.push(['Reset tests', function () { resetTests(); loadBest(); layout(); run = null; }, 'primary']);
     items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     // Up to 4 buttons per row, so the labels stay readable on a 390 pt screen.
