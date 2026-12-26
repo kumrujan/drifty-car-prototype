@@ -60,7 +60,8 @@
     // /next/ plays core feel v1 (02, locked 25 Dec): near miss 1.5 m / 0.2 s, re-arm 2.0 m. /b/ stays on playtest-1.
     var core = BOOT.next ? { 'nearmiss.gap': 1.5, 'nearmiss.min_time': 0.2, 'nearmiss.rearm_m': 2.0 } : null;
     cfg = Sim.mergeConfig(remoteCfg, v, core, VARIANT === 'tune' ? tuneOverrides : null, gripOverride(),
-      warmMode === 'warm' ? { 'speed.warmup_rise': 0.25 } : null, easyMode ? { 'speed.rise_delay': easyMode } : null);
+      warmMode === 'warm' ? { 'speed.warmup_rise': 0.25 } : null, easyMode ? { 'speed.rise_delay': easyMode } : null,
+      blockMode !== 'none' ? { 'arena.block': blockMode } : null);
     mode = cfg['run.end_mode'] === 'timed60' ? 'timed60' : 'endless';
   }
 
@@ -127,10 +128,11 @@
     g.beginPath(); g.ellipse(L.cx, L.cy, L.a * L.ppm + wpx / 2, L.b * L.ppm + wpx / 2, 0, 0, Math.PI * 2);
     g.setLineDash([wpx * 0.9, wpx * 1.6]); g.lineWidth = wpx * 0.36; g.strokeStyle = '#f3eee3'; g.stroke();
     g.restore();
+    drawBlock(g, null);
     // start mark
     g.save(); g.strokeStyle = 'rgba(27,27,27,0.25)'; g.lineWidth = 2; g.setLineDash([4, 4]);
-    var syy = sy(L.b * cfg['start.y_frac'] + 3);
-    g.beginPath(); g.moveTo(sx(-4), syy); g.lineTo(sx(4), syy); g.stroke(); g.restore();
+    var sp0 = startPos(), syy = sy(sp0.y + 3);
+    g.beginPath(); g.moveTo(sx(sp0.x - 4), syy); g.lineTo(sx(sp0.x + 4), syy); g.stroke(); g.restore();
   }
 
   function drawStyledArena(g) {
@@ -183,6 +185,7 @@
       }
       g.restore();
     });
+    drawBlock(g, st);
     if (st.scanlines) {      // F: 10% black scanlines, under the HUD
       g.save(); g.fillStyle = 'rgba(0,0,0,0.10)';
       for (i = L.hudTop + L.hudH; i < H; i += 4 * k) g.fillRect(0, i, W, 1.3 * k);
@@ -213,7 +216,7 @@
   }
 
   // ---------- best run + ghost (per variant) ----------
-  function bestKey() { return 'drifty.best.' + mode + '.' + cfg['arena.classic.width'] + 'x' + cfg['arena.classic.height']; }
+  function bestKey() { return 'drifty.best.' + mode + '.' + cfg['arena.classic.width'] + 'x' + cfg['arena.classic.height'] + (cfg['arena.block'] && cfg['arena.block'] !== 'none' ? '.' + cfg['arena.block'] : ''); }
   var best = null; // {dist, secs, g: [x,y,h,dist,...] every 2 ticks}
   function loadBest() { best = LS.getJSON(bestKey(), null); }
 
@@ -300,6 +303,7 @@
     s.warmup = cfg['speed.warmup_rise'];
     s.easy = cfg['speed.rise_delay'];
     s.chaseZoom = camMode === 'chase_rotate' ? chaseZoom : null;
+    s.block = cfg['arena.block'];
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -424,6 +428,51 @@
     if (m) { LS.set('drifty.easy', m[1]); return m[1] === 'off' ? 0 : +m[1]; }
     var v = LS.get('drifty.easy'); return v === '20' ? 20 : v === '30' ? 30 : 0;
   })();
+  // Centre-block test (Can, 26 Dec 22:19 / 22:21): a block in the middle, start moved to the left lane.
+  var BLOCK_ORDER = ['none', 'round', 'small', 'oval', 'stadium'];
+  var blockMode = (function () {
+    var m = /[?&]block=(none|off|round|small|oval|stadium)(?![a-z])/.exec(location.search);
+    if (m) { var v = m[1] === 'off' ? 'none' : m[1]; LS.set('drifty.block', v); return v; }
+    var s = LS.get('drifty.block'); return BLOCK_ORDER.indexOf(s) > 0 ? s : 'none';
+  })();
+  function blockSpec() { return Sim.BLOCKS[cfg && cfg['arena.block']] || null; }
+  function startPos() { var bl = blockSpec(); return bl ? { x: bl.start.x, y: bl.start.y } : { x: 0, y: L.b * cfg['start.y_frac'] }; }
+  // Island outline in screen pixels, grown outward by `grow` px (drawing only; the sim uses its own polygon).
+  function islandPath(g, grow) {
+    var is = blockSpec().island, ox = L.cx + is.x * L.ppm, oy = L.cy + is.y * L.ppm;
+    if (is.r != null) { g.arc(ox, oy, Math.max(0.5, is.r * L.ppm + grow), 0, Math.PI * 2); return; }
+    var ha = is.w / 2 * L.ppm + grow, hb = is.h / 2 * L.ppm + grow, e = 2 / (is.n || 2);
+    for (var i = 0; i <= 96; i++) {
+      var t = 2 * Math.PI * i / 96, c = Math.cos(t), sn = Math.sin(t);
+      var px = ox + ha * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), e), py = oy + hb * (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), e);
+      if (i) g.lineTo(px, py); else g.moveTo(px, py);
+    }
+    g.closePath();
+  }
+  // The block: outside colour inside it, then the same wall layers as the outer wall, mirrored (outside = into the block).
+  function drawBlock(g, st) {
+    if (!blockSpec()) return;
+    var k = L.ppm / 7.2;
+    g.save(); g.beginPath(); islandPath(g, 0); g.fillStyle = st ? (st.outside || C.outside) : C.ink; g.fill(); g.restore();
+    if (!st) {   // style E: ink band like the outer wall
+      var wpx = L.wallM * L.ppm;
+      g.save(); g.beginPath(); islandPath(g, -wpx / 2); g.lineWidth = wpx; g.strokeStyle = C.ink; g.stroke(); g.restore();
+      return;
+    }
+    if (st.outsideGrid) {
+      g.save(); g.beginPath(); islandPath(g, 0); g.clip(); g.strokeStyle = st.outsideGrid; g.lineWidth = 1;
+      for (var i = 0; i < W; i += 39 * k) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, H); g.stroke(); }
+      for (i = 0; i < H; i += 39 * k) { g.beginPath(); g.moveTo(0, i); g.lineTo(W, i); g.stroke(); }
+      g.restore();
+    }
+    st.wall.forEach(function (Lr) {
+      if (Lr[4] === 'shadow') return;
+      var from = Lr[2] * k, to = Lr[3] * k, mid = (from + to) / 2;
+      g.save(); g.globalAlpha = Lr[1]; g.strokeStyle = Lr[0]; g.lineWidth = to - from;
+      if (Lr[4] === 'dash') g.setLineDash([12 * k, 12 * k]);
+      g.beginPath(); islandPath(g, -mid); g.stroke(); g.restore();
+    });
+  }
   // Chase-zoom test (Can, 26 Dec 13:34: "zoom out a bit"): the chase view's width x 1 / 1.25 / 1.5.
   var chaseZoom = (function () {
     var m = /[?&]chasezoom=(1\.25|1\.5|1)(?![0-9.])/.exec(location.search);
@@ -589,7 +638,7 @@
         if (crashFx && neonCrash()) drawCrashOver(now); else drawImpact(r.contact[0], r.contact[1], now);
       }
     } else {
-      drawCar(0, L.b * cfg['start.y_frac'], 0, false, 1, false);
+      var sp = startPos(); drawCar(sp.x, sp.y, 0, false, 1, false);
     }
     ctx.restore();
     if (crashFx && neonCrash()) drawCrashFlash(now);
@@ -744,6 +793,11 @@
     var cxm = r.contact[0], cym = r.contact[1];
     // inward normal of the ellipse wall at the contact point (gradient of x²/a² + y²/b²)
     var nx = -cxm / (L.a * L.a), ny = -cym / (L.b * L.b), nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    var bl = blockSpec();
+    if (bl && Math.hypot(cxm / L.a, cym / L.b) < 0.8) {   // hit the centre block: the normal points away from it
+      var is = bl.island, ia = is.r != null ? is.r : is.w / 2, ib = is.r != null ? is.r : is.h / 2;
+      nx = (cxm - is.x) / (ia * ia); ny = (cym - is.y) / (ib * ib); nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    }
     var base = Math.atan2(ny, nx), sparks = [];
     for (var i = 0; i < 10; i++) sparks.push(base + (i / 9 - 0.5) * Math.PI);   // spread ±90° around the inward normal
     crashFx = { t: now, x: cxm, y: cym, nx: nx, ny: ny, sparks: sparks };
@@ -877,7 +931,7 @@
 
   function drawCenterCard(lines, sub) {
     var cw = Math.min(W - 48, 320), chh = 64 + lines.length * 30 + (sub ? 22 : 0);
-    var x = W / 2 - cw / 2, y = L.cy - chh / 2;
+    var x = W / 2 - cw / 2, y = blockSpec() ? L.hudTop + L.hudH + 14 : L.cy - chh / 2;   // with a centre block the card sits at the top, so the block shows
     ctx.save();
     roundRect(x + 4, y + 4, cw, chh, 14); ctx.fillStyle = C.ink; ctx.fill();
     roundRect(x, y, cw, chh, 14); ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fill();
@@ -909,6 +963,7 @@
     if (camMode === 'chase_rotate') items.push([{ 1: 'Zoom: 1x', 1.25: 'Zoom: 1.25x', 1.5: 'Zoom: 1.5x' }[chaseZoom], function () { chaseZoom = { 1: 1.25, 1.25: 1.5, 1.5: 1 }[chaseZoom]; LS.set('drifty.chasezoom', String(chaseZoom)); }]);
     items.push([easyMode ? 'Easy: ' + easyMode + ' s' : 'Easy: Off', function () { easyMode = { 0: 20, 20: 30, 30: 0 }[easyMode]; LS.set('drifty.easy', easyMode ? String(easyMode) : 'off'); buildConfig(); }]);
     // Warm-up button removed 26 Dec (Can: no warm-up start); ?start=warm still works for 02.
+    items.push([{ none: 'Block: Off', round: 'Block: Round', small: 'Block: Small', oval: 'Block: Oval', stadium: 'Block: Stad.' }[blockMode], function () { blockMode = BLOCK_ORDER[(BLOCK_ORDER.indexOf(blockMode) + 1) % BLOCK_ORDER.length]; LS.set('drifty.block', blockMode); buildConfig(); loadBest(); layout(); run = null; }]);
     items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     // Up to 4 buttons per row, so the labels stay readable on a 390 pt screen.

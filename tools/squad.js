@@ -26,6 +26,8 @@ if (process.argv.includes('--risk')) BANDS.push(RISK_BAND);
 const lerp = (a, b, t) => a + (b - a) * t;
 // --core: core feel v1 (02, locked 25 Dec) on top of playtest-1: near miss 1.5 m / 0.2 s, re-arm 2.0 m.
 const CORE = process.argv.includes('--core') ? { 'nearmiss.gap': 1.5, 'nearmiss.min_time': 0.2, 'nearmiss.rearm_m': 2.0 } : {};
+// --block round|oval|stadium (Can, 26 Dec 22:19): centre block, start on the left lane.
+if (process.argv.includes('--block')) CORE['arena.block'] = process.argv[process.argv.indexOf('--block') + 1];
 
 // Spread inside a band by varying release_bias and hold_habit (02 §7.2).
 function makeProfiles() {
@@ -101,6 +103,11 @@ function squadRun(cfg, seed, p, arena, maxTicks) {
     }
     if (pending && run.tick >= pending.at) { held = pending.to; pending = null; }
     Sim.step(run, held);
+    // Measures for the drift question (Can, 26 Dec item 6): time sliding, time steering, distance from the wall.
+    run._t = (run._t || 0) + 1;
+    if (Math.abs(run.slip) > 0.17) run._slide = (run._slide || 0) + 1;   // > ~10 degrees of slip
+    if (held) run._held = (run._held || 0) + 1;
+    run._clr = (run._clr || 0) + Math.min(run.clearance, 20);
   }
   return run;
 }
@@ -126,6 +133,10 @@ function summarize(list) {
     rewind_eligible: +(list.filter(x => x.r.tick / 60 >= 10).length / Math.max(1, list.length)).toFixed(3),
     coins_per_run: +(list.reduce((s, x) => s + coinsOf(x.r).v1, 0) / Math.max(1, list.length)).toFixed(1),
     coins_k1_per_run: +(list.reduce((s, x) => s + coinsOf(x.r).k1, 0) / Math.max(1, list.length)).toFixed(1),
+    slide_share: +(list.reduce((s, x) => s + (x.r._slide || 0), 0) / Math.max(1, list.reduce((s, x) => s + (x.r._t || 0), 0))).toFixed(2),
+    hold_share: +(list.reduce((s, x) => s + (x.r._held || 0), 0) / Math.max(1, list.reduce((s, x) => s + (x.r._t || 0), 0))).toFixed(2),
+    turns_per_min: +(list.reduce((s, x) => s + x.r.turns, 0) / Math.max(1e-9, list.reduce((s, x) => s + x.r.tick / 3600, 0))).toFixed(1),
+    mean_wall_m: +(list.reduce((s, x) => s + (x.r._clr || 0), 0) / Math.max(1, list.reduce((s, x) => s + (x.r._t || 0), 0))).toFixed(1),
     near_per_min: +(list.reduce((s, x) => s + x.r.nearMisses, 0) / Math.max(1e-9, list.reduce((s, x) => s + x.r.tick / 3600, 0))).toFixed(2) };
 }
 
@@ -199,7 +210,7 @@ function runSquad(argv) {
     report.change_watch = moved;
   }
   console.log(`Bot squad: ${profiles.length} profiles × ${runs} runs, config ${report.config}, ${report.seconds} s`);
-  BANDS.forEach(b => { const s = bands[b.name]; console.log(`  ${b.name.padEnd(17)} median ${s.median_m} m / ${s.median_s} s, p90 ${s.p90_m} m, max ${s.max_m} m (${s.max_s} s), near/run ${s.near_per_run} (${s.near_per_min}/min), coins/run ${s.coins_per_run} (K1 ${s.coins_k1_per_run}), rewind-eligible ${(s.rewind_eligible * 100).toFixed(0)}%`); });
+  BANDS.forEach(b => { const s = bands[b.name]; console.log(`  ${b.name.padEnd(17)} median ${s.median_m} m / ${s.median_s} s, p90 ${s.p90_m} m, max ${s.max_m} m (${s.max_s} s), near/run ${s.near_per_run} (${s.near_per_min}/min), coins/run ${s.coins_per_run} (K1 ${s.coins_k1_per_run}), slide ${(s.slide_share*100).toFixed(0)}%, hold ${(s.hold_share*100).toFixed(0)}%, turns/min ${s.turns_per_min}, wall ${s.mean_wall_m} m, rewind-eligible ${(s.rewind_eligible * 100).toFixed(0)}%`); });
   console.log(`  Population (by band share): p50 ${report.population.p50_m} m, top 10% ${report.population.top10_m} m, top 1% ${report.population.top1_m} m`);
   console.log(`  Reach with best of ${runs} runs: Street ${(reach.Street * 100).toFixed(0)}%, Pro ${(reach.Pro * 100).toFixed(0)}%, Legend ${(reach.Legend * 100).toFixed(1)}% (02 targets ~50 / ~15 / ~2%)`);
   console.log(`  Exploits: hold-forever ${ex.hold_forever_s} s, tap-spam ${ex.tap_spam_m} m → ${report.exploit_ok ? 'OK' : 'CHECK'}`);

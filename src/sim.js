@@ -21,6 +21,9 @@
     'arena.classic.width': 50,          // m, ellipse
     'arena.classic.height': 96,         // m, ellipse
     'start.y_frac': 0.70,               // start point: fraction of the half-height below the centre
+    // Centre block (Can, 26 Dec 22:19: "a block in the middle ... keeps the player pressing to drift").
+    // 'none' | 'round' | 'oval' | 'stadium' (BLOCKS below). Replay-critical: it changes the arena.
+    'arena.block': 'none',
     'speed.cap': 24,                    // m/s, variant A (fixed)
     'speed.cap_start': 20,              // m/s, variant B
     'speed.cap_rise': 0.25,             // m/s per s, variant B
@@ -245,17 +248,38 @@
   }
 
   // arena = { shape: {type:'superellipse'|'ellipse', w, h, n, egg}, islands: [{x, y, r}] }
+  // Centre blocks for the test (02 + Can): size in metres; each moves the start to the bottom-left lane (5.5 m from the wall), heading up.
+  var BLOCKS = {
+    round:   { island: { x: 0, y: 0, r: 9 },                          start: { x: -14, y: 30 } },
+    small:   { island: { x: 0, y: 0, r: 6 },                          start: { x: -14, y: 30 } },
+    oval:    { island: { x: 0, y: 0, w: 16, h: 40, n: 2 },            start: { x: -14, y: 30 } },
+    stadium: { island: { x: 0, y: 0, w: 14, h: 46, n: 4 },            start: { x: -14, y: 30 } }
+  };
+  var blockCache = {};
+  function blockArena(cfg) {
+    var name = cfg['arena.block'], bl = BLOCKS[name];
+    if (!bl) return null;
+    var key = name + ':' + cfg['arena.classic.width'] + 'x' + cfg['arena.classic.height'];
+    if (!blockCache[key]) blockCache[key] = buildArena({ shape: { type: 'ellipse', w: cfg['arena.classic.width'], h: cfg['arena.classic.height'] }, islands: [bl.island] });
+    return blockCache[key];
+  }
+  function islandRing(is) {
+    var ring = [];
+    for (var i = 0; i < POLY_ISLAND; i++) {
+      var t = (2 * Math.PI * i) / POLY_ISLAND;
+      if (is.r != null) ring.push([is.x + is.r * Math.cos(t), is.y + is.r * Math.sin(t)]);
+      else { var p = superellipsePoint(t, is.w / 2, is.h / 2, is.n || 2, 0); ring.push([is.x + p[0], is.y + p[1]]); }
+    }
+    return ring;
+  }
+
   function buildArena(arena) {
     var shape = arena.shape || arena, islands = arena.islands || [];
     var outer = outerPoints(shape);
     if (ringArea(outer) < 0) outer.reverse();            // interior on the left of every outer edge
     var rings = [outer];
     for (var k = 0; k < islands.length; k++) {
-      var is = islands[k], ring = [];
-      for (var i = 0; i < POLY_ISLAND; i++) {
-        var t = (2 * Math.PI * i) / POLY_ISLAND;
-        ring.push([is.x + is.r * Math.cos(t), is.y + is.r * Math.sin(t)]);
-      }
+      var ring = islandRing(islands[k]);
       if (ringArea(ring) > 0) ring.reverse();            // holes wind the other way
       rings.push(ring);
     }
@@ -381,6 +405,7 @@
     var cfg = mergeConfig(cfgIn);
     var a = cfg['arena.classic.width'] / 2, b = cfg['arena.classic.height'] / 2;
     var poly = null;
+    if (!arena && cfg['arena.block'] && cfg['arena.block'] !== 'none') arena = blockArena(cfg);
     if (!isClassicArena(arena)) {
       poly = arena.E ? arena : buildArena(arena);        // accept a prebuilt arena (fast for batches)
       a = poly.a; b = poly.b;
@@ -416,6 +441,10 @@
       inputs: [],    // [tick, code]: 1 = touch down, 0 = touch up, 2 = ignore the next touch (resume after pause)
       events: []     // [tick, name] for feedback (near misses etc.)
     };
+    var bl = BLOCKS[cfg['arena.block']];
+    if (bl && poly && poly === blockCache[cfg['arena.block'] + ':' + cfg['arena.classic.width'] + 'x' + cfg['arena.classic.height']]) {
+      r.x = bl.start.x; r.y = bl.start.y;   // edge start (Can, 22:21): bottom-left lane, heading up past the block; the first touch (Right) turns round the top
+    }
     r.clearance = clearance(r).clear;
     return r;
   }
@@ -581,7 +610,7 @@
   }
 
   var Sim = {
-    HZ: HZ, DT: DT, VERSION: VERSION, SIM_VERSION: SIM_VERSION,
+    HZ: HZ, DT: DT, VERSION: VERSION, SIM_VERSION: SIM_VERSION, BLOCKS: BLOCKS, blockArena: blockArena,
     DEFAULTS: DEFAULTS, TUNING: TUNING, REPLAY_CRITICAL: REPLAY_CRITICAL,
     mergeConfig: mergeConfig, configHash: configHash, rng: rng,
     createRun: createRun, step: step, ignoreNextTouch: ignoreNextTouch,
