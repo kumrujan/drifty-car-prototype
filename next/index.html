@@ -302,6 +302,8 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
     round:   { island: { x: 0, y: 0, r: 9 },                          start: { x: -14, y: 30 } },
     small:   { island: { x: 0, y: 0, r: 6 },                          start: { x: -14, y: 30 } },
     oval:    { island: { x: 0, y: 0, w: 16, h: 40, n: 2 },            start: { x: -14, y: 30 } },
+    // 02's tuned size (27 Dec, game-design-tuning §1): 15% smaller, start 7.5 m from the wall. Waits for Can's OK.
+    oval85:  { island: { x: 0, y: 0, w: 13.6, h: 34, n: 2 },          start: { x: -12, y: 30 } },
     stadium: { island: { x: 0, y: 0, w: 14, h: 46, n: 4 },            start: { x: -14, y: 30 } }
   };
   var blockCache = {};
@@ -736,7 +738,7 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
     var core = BOOT.next ? { 'nearmiss.gap': 1.5, 'nearmiss.min_time': 0.2, 'nearmiss.rearm_m': 2.0 } : null;
     cfg = Sim.mergeConfig(remoteCfg, v, core, VARIANT === 'tune' ? tuneOverrides : null, gripOverride(),
       warmMode === 'warm' ? { 'speed.warmup_rise': 0.25 } : null, easyMode ? { 'speed.rise_delay': easyMode } : null,
-      blockMode !== 'none' ? { 'arena.block': blockMode } : null);
+      blockMode !== 'none' ? { 'arena.block': blockKey() } : null);
     mode = cfg['run.end_mode'] === 'timed60' ? 'timed60' : 'endless';
   }
 
@@ -979,6 +981,7 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
     s.easy = cfg['speed.rise_delay'];
     s.chaseZoom = camMode === 'chase_rotate' ? chaseZoom : null;
     s.block = cfg['arena.block'];
+    s.tests = testSwitches();
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -1112,6 +1115,27 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
     if (m) { var v = m[1] === 'off' ? 'none' : m[1]; LS.set('drifty.block2', v); return v; }
     var s = LS.get('drifty.block2'); return BLOCK_ORDER.indexOf(s) >= 0 ? s : (BOOT.next ? 'oval' : 'none');
   })();
+  // 02's tuned block size (27 Dec): ?blocksize=1|0.85, or the Size button. 1 = the 16 x 40 Can chose.
+  var blockSize = (function () {
+    var m = /[?&]blocksize=(0\.85|1)(?![0-9.])/.exec(location.search);
+    if (m) { LS.set('drifty.blocksize', m[1]); return +m[1]; }
+    return LS.get('drifty.blocksize') === '0.85' ? 0.85 : 1;
+  })();
+  function blockKey() { return blockMode === 'oval' && blockSize === 0.85 ? 'oval85' : blockMode; }
+  // Test switches that change the rules and aren't approved (bible 27 Dec 01:12: show clearly which are on).
+  function testSwitches() {
+    var on = [], g = gripMode && gripMode !== 'off' ? gripMode : null;
+    if (g) on.push({ first: 'Grip 1st', first062: 'Grip 0.62', every: 'Grip All' }[g]);
+    if (warmMode === 'warm') on.push('Warm-up');
+    if (easyMode) on.push('Easy ' + easyMode + ' s');
+    return on;
+  }
+  function resetTests() {
+    gripMode = 'off'; LS.set('drifty.grip', 'off');
+    warmMode = 'normal'; LS.set('drifty.start', 'normal');
+    easyMode = 0; LS.set('drifty.easy', 'off');
+    buildConfig();
+  }
   function blockSpec() { return Sim.BLOCKS[cfg && cfg['arena.block']] || null; }
   function startPos() { var bl = blockSpec(); return bl ? { x: bl.start.x, y: bl.start.y } : { x: 0, y: L.b * cfg['start.y_frac'] }; }
   // Island outline in screen pixels, grown outward by `grow` px (drawing only; the sim uses its own polygon).
@@ -1130,6 +1154,7 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
   function drawBlock(g, st) {
     if (!blockSpec()) return;
     var k = L.ppm / 7.2;
+    if (st && styleId === 'a') { drawNeonBlock(g, k); return; }
     g.save(); g.beginPath(); islandPath(g, 0); g.fillStyle = st ? (st.outside || C.outside) : C.ink; g.fill(); g.restore();
     if (!st) {   // style E: ink band like the outer wall
       var wpx = L.wallM * L.ppm;
@@ -1149,6 +1174,25 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
       if (Lr[4] === 'dash') g.setLineDash([12 * k, 12 * k]);
       g.beginPath(); islandPath(g, -mid); g.stroke(); g.restore();
     });
+  }
+  // Art's block-neon-v1 (tokens.a.json v1.2 arena.block): the tube's OUTER edge is the collision edge.
+  function drawNeonBlock(g, k) {
+    var is = blockSpec().island, semiPt = (is.r != null ? is.r : Math.min(is.w, is.h) / 2) * 7.2, i;
+    g.save(); g.beginPath(); islandPath(g, 0); g.fillStyle = '#0A0A1F'; g.fill(); g.clip();
+    g.fillStyle = 'rgba(180,140,255,0.10)';             // diamond tile, 13 pt pitch, 2.2 pt
+    var pitch = 13 * k, sz = 2.2 * k;
+    for (var yy = 0, row = 0; yy < H; yy += pitch, row++) for (var xx = (row % 2) * pitch / 2; xx < W; xx += pitch) {
+      g.beginPath(); g.moveTo(xx, yy - sz); g.lineTo(xx + sz, yy); g.lineTo(xx, yy + sz); g.lineTo(xx - sz, yy); g.closePath(); g.fill();
+    }
+    g.restore();
+    function ring(grow, width, color, alpha) { g.save(); g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = width; g.beginPath(); islandPath(g, grow); g.stroke(); g.restore(); }
+    ring(1.5 * k, 3 * k, '#2DE2E6', 0.2);                // floor-side soft glow, 0-3 pt
+    g.save(); g.beginPath(); islandPath(g, 0); g.clip();  // everything else stays inside the block
+    ring(-12.25 * k, 17.5 * k, '#FF3CAC', 0.35);         // pink glow 3.5-21 pt in
+    ring(-3.5 * k, 7 * k, '#2DE2E6', 1);                 // cyan tube 0-7 pt in
+    if (semiPt >= 45) { ring(-24 * k, 1.6 * k, '#B48CFF', 0.55); ring(-34 * k, 1.4 * k, '#FF3CAC', 0.45); }
+    else if (semiPt >= 35) ring(-24 * k, 1.6 * k, '#B48CFF', 0.55);
+    g.restore();
   }
   // Chase-zoom test (Can, 26 Dec 13:34: "zoom out a bit"): the chase view's width x 1 / 1.25 / 1.5.
   var chaseZoom = (function () {
@@ -1581,6 +1625,8 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
     }
     // left: variant tag; right: clock (A) or speed (B)
     text(mode === 'timed60' ? 'Time Attack (parked)' : 'Endless Drift', 14, top + 18, 12, HC.dim, 'left', 700);
+    var tsw = testSwitches();
+    if (tsw.length) text('TESTS ON (' + tsw.length + ')', 14, top + 34, 11, '#FFC400', 'left', 800);   // short: clear of the distance
     if (mode === 'timed60') {
       var left = Math.max(0, cfg['run.duration'] - (r ? r.tick / Sim.HZ : 0));
       var col = left <= 10 && state === 'run' ? C.bad : C.ink;
@@ -1629,6 +1675,8 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
 
   function drawMenuButtons(y) {
     var bw = 120, gap = 10, n = 0, items = [];
+    var tests = testSwitches();
+    if (tests.length) { text('TEST SWITCHES ON: ' + tests.join(' · '), W / 2, y + 2, 12, '#C98A00', 'center', 800); y += 18; }
     items.push(['My runs', openSummary]);
     if (VARIANT === 'tune') items.push(['Tuning', openPanel]);
     if (VARIANT === 'pick') items.push([mode === 'timed60' ? 'Play Endless' : 'Play Time Attack', function () { LS.set('drifty.pick', mode === 'timed60' ? 'b' : 'a'); buildConfig(); loadBest(); layout(); run = null; state = 'ready'; }]);
@@ -1638,9 +1686,11 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
     var gl = gripMode || (gm === 'off' ? 'off' : gm);
     items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: All' }[gl] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'first062', first062: 'every', every: 'off' }[gl] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
     if (camMode === 'chase_rotate') items.push([{ 1: 'Zoom: 1x', 1.25: 'Zoom: 1.25x', 1.5: 'Zoom: 1.5x' }[chaseZoom], function () { chaseZoom = { 1: 1.25, 1.25: 1.5, 1.5: 1 }[chaseZoom]; LS.set('drifty.chasezoom', String(chaseZoom)); }]);
-    items.push([easyMode ? 'Easy: ' + easyMode + ' s' : 'Easy: Off', function () { easyMode = { 0: 20, 20: 30, 30: 0 }[easyMode]; LS.set('drifty.easy', easyMode ? String(easyMode) : 'off'); buildConfig(); }]);
-    // Warm-up button removed 26 Dec (Can: no warm-up start); ?start=warm still works for 02.
+    // Easy and Warm-up buttons removed (Can turned both down, 26 Dec); ?easy= and ?start=warm still work for 02,
+    // and either one shows in the yellow test line above the buttons while it's on.
     items.push([{ none: 'Block: Off', round: 'Block: Round', small: 'Block: Small', oval: 'Block: Oval', stadium: 'Block: Stad.' }[blockMode], function () { blockMode = BLOCK_ORDER[(BLOCK_ORDER.indexOf(blockMode) + 1) % BLOCK_ORDER.length]; LS.set('drifty.block2', blockMode); buildConfig(); loadBest(); layout(); run = null; }]);
+    if (blockMode === 'oval') items.push([blockSize === 0.85 ? 'Size: 13.6x34' : 'Size: 16x40', function () { blockSize = blockSize === 0.85 ? 1 : 0.85; LS.set('drifty.blocksize', String(blockSize)); buildConfig(); loadBest(); layout(); run = null; }]);
+    if (testSwitches().length) items.push(['Reset tests', resetTests, 'primary']);
     items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     // Up to 4 buttons per row, so the labels stay readable on a 390 pt screen.
@@ -1650,7 +1700,7 @@ window.DRIFTY_CRASH = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAA
       var total = part.length * rbw + (part.length - 1) * gap;
       if (total > W - 24) { rbw = (W - 24 - (part.length - 1) * gap) / part.length; total = W - 24; }
       var x = W / 2 - total / 2;
-      for (var i = 0; i < part.length; i++) addButton(part[i][0], x + i * (rbw + gap), y + row * 46, rbw, 36, part[i][1]);
+      for (var i = 0; i < part.length; i++) addButton(part[i][0], x + i * (rbw + gap), y + row * 46, rbw, 36, part[i][1], part[i][2]);
     }
     // version + config id, bottom
     text(Sim.VERSION + ' · cfg ' + Sim.configHash(cfg) + (VARIANT === 'tune' && Object.keys(tuneOverrides).length ? ' · tuned' : ''), W / 2, H - Math.max(safeBottom, 8) - 2, 10, ST().hud.dim, 'center', 600);
