@@ -432,8 +432,10 @@
   var BLOCK_ORDER = ['none', 'round', 'small', 'oval', 'stadium'];
   var blockMode = (function () {
     var m = /[?&]block=(none|off|round|small|oval|stadium)(?![a-z])/.exec(location.search);
-    if (m) { var v = m[1] === 'off' ? 'none' : m[1]; LS.set('drifty.block', v); return v; }
-    var s = LS.get('drifty.block'); return BLOCK_ORDER.indexOf(s) > 0 ? s : 'none';
+    // Can's final arena (27 Dec 00:13): the oval block is the default on /next/. New storage key, so an
+    // older Off/Round choice on a phone doesn't stick; ?block= and the button still switch it for 02.
+    if (m) { var v = m[1] === 'off' ? 'none' : m[1]; LS.set('drifty.block2', v); return v; }
+    var s = LS.get('drifty.block2'); return BLOCK_ORDER.indexOf(s) >= 0 ? s : (BOOT.next ? 'oval' : 'none');
   })();
   function blockSpec() { return Sim.BLOCKS[cfg && cfg['arena.block']] || null; }
   function startPos() { var bl = blockSpec(); return bl ? { x: bl.start.x, y: bl.start.y } : { x: 0, y: L.b * cfg['start.y_frac'] }; }
@@ -963,7 +965,7 @@
     if (camMode === 'chase_rotate') items.push([{ 1: 'Zoom: 1x', 1.25: 'Zoom: 1.25x', 1.5: 'Zoom: 1.5x' }[chaseZoom], function () { chaseZoom = { 1: 1.25, 1.25: 1.5, 1.5: 1 }[chaseZoom]; LS.set('drifty.chasezoom', String(chaseZoom)); }]);
     items.push([easyMode ? 'Easy: ' + easyMode + ' s' : 'Easy: Off', function () { easyMode = { 0: 20, 20: 30, 30: 0 }[easyMode]; LS.set('drifty.easy', easyMode ? String(easyMode) : 'off'); buildConfig(); }]);
     // Warm-up button removed 26 Dec (Can: no warm-up start); ?start=warm still works for 02.
-    items.push([{ none: 'Block: Off', round: 'Block: Round', small: 'Block: Small', oval: 'Block: Oval', stadium: 'Block: Stad.' }[blockMode], function () { blockMode = BLOCK_ORDER[(BLOCK_ORDER.indexOf(blockMode) + 1) % BLOCK_ORDER.length]; LS.set('drifty.block', blockMode); buildConfig(); loadBest(); layout(); run = null; }]);
+    items.push([{ none: 'Block: Off', round: 'Block: Round', small: 'Block: Small', oval: 'Block: Oval', stadium: 'Block: Stad.' }[blockMode], function () { blockMode = BLOCK_ORDER[(BLOCK_ORDER.indexOf(blockMode) + 1) % BLOCK_ORDER.length]; LS.set('drifty.block2', blockMode); buildConfig(); loadBest(); layout(); run = null; }]);
     items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
     // Up to 4 buttons per row, so the labels stay readable on a 390 pt screen.
