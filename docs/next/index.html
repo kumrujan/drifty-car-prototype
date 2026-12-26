@@ -931,6 +931,7 @@ window.DRIFTY_NEON = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAA
     s.style = styleId;
     s.grip = gripMode || cfg['drift.first_mode'];
     s.warmup = cfg['speed.warmup_rise'];
+    s.chaseZoom = camMode === 'chase_rotate' ? chaseZoom : null;
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -1049,6 +1050,12 @@ window.DRIFTY_NEON = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAA
     if (gripMode === 'first062') return { 'drift.first_mode': 'first', 'drift.first_grip_min': 0.62, 'drift.first_grip_max': 0.62 };
     return { 'drift.first_mode': gripMode };
   }
+  // Chase-zoom test (Can, 26 Dec 13:34: "zoom out a bit"): the chase view's width x 1 / 1.25 / 1.5.
+  var chaseZoom = (function () {
+    var m = /[?&]chasezoom=(1\.25|1\.5|1)(?![0-9.])/.exec(location.search);
+    if (m) { LS.set('drifty.chasezoom', m[1]); return +m[1]; }
+    var v = +LS.get('drifty.chasezoom'); return v === 1.25 || v === 1.5 ? v : 1;
+  })();
   // Warm-up test (02, 26 Dec: "starts a bit slow"): the top speed rises 0.25 m/s per s faster for 15 s.
   var warmMode = (function () {
     var m = /[?&]start=(normal|warm)/.exec(location.search);
@@ -1088,7 +1095,7 @@ window.DRIFTY_NEON = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAA
       chase.th += Math.max(-maxStep, Math.min(maxStep, stepA));
     }
     // Zoom from the view width rule: half width = max(17, 0.6 x speed + 2) m.
-    var hw = Math.max(c['cam.chase_hw_min'], c['cam.chase_hw_per_ms'] * r.speed + c['cam.chase_hw_add']);
+    var hw = Math.max(c['cam.chase_hw_min'], c['cam.chase_hw_per_ms'] * r.speed + c['cam.chase_hw_add']) * chaseZoom;
     var z = (vw / 2) / hw, cy = c['cam.chase_car_y'];
     // Both futures must stay on screen with a 2 m margin, or the view zooms out (never rotates faster).
     if (state === 'run') {
@@ -1438,6 +1445,7 @@ window.DRIFTY_NEON = {"img":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAA
     var gm = cfg ? cfg['drift.first_mode'] : 'off';
     var gl = gripMode || (gm === 'off' ? 'off' : gm);
     items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: All' }[gl] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'first062', first062: 'every', every: 'off' }[gl] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
+    if (camMode === 'chase_rotate') items.push([{ 1: 'Zoom: 1x', 1.25: 'Zoom: 1.25x', 1.5: 'Zoom: 1.5x' }[chaseZoom], function () { chaseZoom = { 1: 1.25, 1.25: 1.5, 1.5: 1 }[chaseZoom]; LS.set('drifty.chasezoom', String(chaseZoom)); }]);
     items.push([warmMode === 'warm' ? 'Warm-up' : 'Start: Std', function () { warmMode = warmMode === 'warm' ? 'normal' : 'warm'; LS.set('drifty.start', warmMode); buildConfig(); }]);
     items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
