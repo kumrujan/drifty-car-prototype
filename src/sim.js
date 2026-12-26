@@ -253,6 +253,8 @@
     round:   { island: { x: 0, y: 0, r: 9 },                          start: { x: -14, y: 30 } },
     small:   { island: { x: 0, y: 0, r: 6 },                          start: { x: -14, y: 30 } },
     oval:    { island: { x: 0, y: 0, w: 16, h: 40, n: 2 },            start: { x: -14, y: 30 } },
+    // 02's tuned size (27 Dec, game-design-tuning §1): 15% smaller, start 7.5 m from the wall. Waits for Can's OK.
+    oval85:  { island: { x: 0, y: 0, w: 13.6, h: 34, n: 2 },          start: { x: -12, y: 30 } },
     stadium: { island: { x: 0, y: 0, w: 14, h: 46, n: 4 },            start: { x: -14, y: 30 } }
   };
   var blockCache = {};
