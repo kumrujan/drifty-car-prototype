@@ -57,7 +57,7 @@
     if (VARIANT === 'a') v['run.end_mode'] = 'timed60';
     if (VARIANT === 'b') v['run.end_mode'] = 'endless';
     if (VARIANT === 'pick') v['run.end_mode'] = LS.get('drifty.pick') === 'a' ? 'timed60' : 'endless';
-    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null, gripMode ? { 'drift.first_mode': gripMode } : null);
+    cfg = Sim.mergeConfig(remoteCfg, v, VARIANT === 'tune' ? tuneOverrides : null, gripOverride(), warmMode === 'warm' ? { 'speed.warmup_rise': 0.25 } : null);
     mode = cfg['run.end_mode'] === 'timed60' ? 'timed60' : 'endless';
   }
 
@@ -292,7 +292,8 @@
     s.carId = carId;
     s.cam = camMode;
     s.style = styleId;
-    s.grip = cfg['drift.first_mode'];
+    s.grip = gripMode || cfg['drift.first_mode'];
+    s.warmup = cfg['speed.warmup_rise'];
     s.retryMs = run.retryMs;
     s.session = sessionId;
     s.nthInSession = runsThisSession;
@@ -402,9 +403,20 @@
   // ---------- camera test: fixed (default) or follow_zoom (02 §1, 23 Dec). Drawing only. ----------
   // First-drift grip test (Can, 24 Dec; 02 owns the values): ?grip=off|first|every, or the start-screen button.
   var gripMode = (function () {
-    var m = /[?&]grip=(off|first|every)/.exec(location.search);
+    var m = /[?&]grip=(off|first062|first|every)/.exec(location.search);
     if (m) { LS.set('drifty.grip', m[1]); return m[1]; }
-    var v = LS.get('drifty.grip'); return v === 'first' || v === 'every' || v === 'off' ? v : null;
+    var v = LS.get('drifty.grip'); return { off: 1, first: 1, first062: 1, every: 1 }[v] ? v : null;
+  })();
+  function gripOverride() {
+    if (!gripMode) return null;
+    if (gripMode === 'first062') return { 'drift.first_mode': 'first', 'drift.first_grip_min': 0.62, 'drift.first_grip_max': 0.62 };
+    return { 'drift.first_mode': gripMode };
+  }
+  // Warm-up test (02, 26 Dec: "starts a bit slow"): the top speed rises 0.25 m/s per s faster for 15 s.
+  var warmMode = (function () {
+    var m = /[?&]start=(normal|warm)/.exec(location.search);
+    if (m) { LS.set('drifty.start', m[1]); return m[1]; }
+    return LS.get('drifty.start') === 'warm' ? 'warm' : 'normal';
   })();
   var camMode = (function () {
     var m = /[?&]cam=(fixed|follow|chase)/.exec(location.search);
@@ -416,29 +428,53 @@
 
   // Chase camera (cam.mode = chase_rotate): the car's direction of travel always points up the screen and
   // the arena turns around it. Drawing only: physics, replays and the bot are untouched.
+  // Fairness for the chase view (02 spec 26 Dec, 1.3): where the car is after cam.ahead_s if the player
+  // keeps the current input, and if they switch. Two cloned short runs; drawing only.
+  function chaseFutures(r) {
+    var n = Math.round(cfg['cam.ahead_s'] * Sim.HZ), out = [];
+    [r.rawHeld, !r.rawHeld].forEach(function (held) {
+      var f = Sim.cloneRun(r);
+      for (var i = 0; i < n && !f.over; i++) Sim.step(f, held);
+      out.push([f.x, f.y]);
+    });
+    return out;
+  }
   function applyChase(r, x, y, now) {
     var c = cfg, vh = (H - Math.max(safeBottom, 8) - (L.hudTop + L.hudH)) / L.ppm, vw = W / L.ppm;
     var lock = c['cam.chase_lock'] === 'body' ? r.heading : r.velAngle;
-    var span = Math.max(1, c['cam.zoom_full_at'] - c['speed.start']);
-    var u = Math.min(1, Math.max(0, (r.speed - c['speed.start']) / span));
-    var z = c['cam.chase_zoom'] + (Math.min(1, c['cam.chase_zoom']) - c['cam.chase_zoom']) * u;
-    // Fairness (cam.ahead_s): the road ahead of the car (car_y of the view height) must cover
-    // speed x ahead_s plus a 2 m margin, or the view zooms out until it does.
-    var aheadM = r.speed * c['cam.ahead_s'] + 2, room = c['cam.chase_car_y'] * vh;
-    z = Math.max(0.5, Math.min(z, room / aheadM));
-    if (!chase || state === 'ready') chase = { th: lock, z: z, t: now };
+    if (!chase || state === 'ready') chase = { th: lock, z: 1, t: now, t0: now };
     var dt = Math.min(0.1, Math.max(0, (now - chase.t) / 1000)); chase.t = now;
     if (state === 'run') {
       var d = lock - chase.th; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      var step = d * (1 - Math.exp(-dt / Math.max(0.01, c['cam.chase_smooth'])));
+      var stepA = d * (1 - Math.exp(-dt / Math.max(0.01, c['cam.chase_tau'])));
       var maxStep = c['cam.chase_max_rate'] * Math.PI / 180 * dt;
-      chase.th += Math.max(-maxStep, Math.min(maxStep, step));
-      chase.z += (z - chase.z) * Math.min(1, dt * 4);
+      chase.th += Math.max(-maxStep, Math.min(maxStep, stepA));
     }
+    // Zoom from the view width rule: half width = max(17, 0.6 x speed + 2) m.
+    var hw = Math.max(c['cam.chase_hw_min'], c['cam.chase_hw_per_ms'] * r.speed + c['cam.chase_hw_add']);
+    var z = (vw / 2) / hw, cy = c['cam.chase_car_y'];
+    // Both futures must stay on screen with a 2 m margin, or the view zooms out (never rotates faster).
+    if (state === 'run') {
+      var cs = Math.cos(chase.th), sn = Math.sin(chase.th);
+      chaseFutures(r).forEach(function (p) {
+        var ex = p[0] - r.x, ey = p[1] - r.y;
+        var side = Math.abs(ex * cs + ey * sn), fwd = ex * sn - ey * cs;   // in the view: +fwd = up the screen
+        if (side > 0) z = Math.min(z, (vw / 2) / (side + 2));
+        if (fwd > 0) z = Math.min(z, cy * vh / (fwd + 2));
+        else z = Math.min(z, (1 - cy) * vh / (-fwd + 2));
+      });
+    }
+    z = Math.max(0.5, z);
+    chase.z += (z - chase.z) * Math.min(1, dt * 4);
+    // Run start: blend from the whole-arena view into the chase view over cam.chase_blend.
+    var b = state === 'run' ? Math.min(1, (now - chase.t0) / 1000 / Math.max(0.01, c['cam.chase_blend'])) : 1;
+    b = b * b * (3 - 2 * b);
     var top = L.hudTop + L.hudH;
-    ctx.translate(W / 2, top + c['cam.chase_car_y'] * vh * L.ppm);
-    ctx.scale(chase.z, chase.z);
-    ctx.rotate(-chase.th);
+    var ax = W / 2, ay = top + cy * vh * L.ppm, zz = 1 + (chase.z - 1) * b, th = chase.th * b;
+    // At b = 0 the arena sits where the fixed view draws it; at b = 1 the car is at the anchor point.
+    ctx.translate(sx(x) + (ax - sx(x)) * b, sy(y) + (ay - sy(y)) * b);
+    ctx.scale(zz, zz);
+    ctx.rotate(-th);
     ctx.translate(-sx(x), -sy(y));
   }
 
@@ -706,7 +742,7 @@
     roundRect(x + 3, y + 3, w, h, 10); ctx.fillStyle = C.ink; ctx.fill();
     roundRect(x, y, w, h, 10); ctx.fillStyle = style === 'primary' ? C.red : '#ffffff'; ctx.fill(); ctx.stroke();
     ctx.restore();
-    text(label, x + w / 2, y + h / 2 + 1, 14, style === 'primary' ? '#fff' : C.ink, 'center', 800);
+    text(label, x + w / 2, y + h / 2 + 1, w < 100 ? 12 : 14, style === 'primary' ? '#fff' : C.ink, 'center', 800);
     buttons.push({ x: x, y: y, w: w, h: h, fn: fn });
   }
 
@@ -739,11 +775,13 @@
     items.push(['Style ' + styleId.toUpperCase(), function () { styleId = { e: 'a', a: 'f', f: 'e' }[styleId]; try { localStorage.setItem('drifty.style', styleId); } catch (e) {} applyStyle(); layout(); }]);
     items.push([{ fixed: 'Cam: Fixed', follow_zoom: 'Cam: Follow', chase_rotate: 'Cam: Chase' }[camMode], function () { camMode = { fixed: 'follow_zoom', follow_zoom: 'chase_rotate', chase_rotate: 'fixed' }[camMode]; LS.set('drifty.cam', camMode); cam = null; chase = null; }]);
     var gm = cfg ? cfg['drift.first_mode'] : 'off';
-    items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', every: 'Grip: All' }[gm] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'every', every: 'off' }[cfg['drift.first_mode']] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
+    var gl = gripMode || (gm === 'off' ? 'off' : gm);
+    items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: All' }[gl] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'first062', first062: 'every', every: 'off' }[gl] || 'first'; LS.set('drifty.grip', gripMode); buildConfig(); }]);
+    items.push([warmMode === 'warm' ? 'Warm-up' : 'Start: Std', function () { warmMode = warmMode === 'warm' ? 'normal' : 'warm'; LS.set('drifty.start', warmMode); buildConfig(); }]);
     items.push(['Car: ' + carProfile().name, function () { carId = CAR_ORDER[(CAR_ORDER.indexOf(carId) + 1) % CAR_ORDER.length]; LS.set('drifty.carid', carId); }]);
     items.push([audio.muted() ? 'Sound: off' : 'Sound: on', function () { audio.toggle(); }]);
-    // Up to 3 buttons per row, so the labels stay readable on a 390 pt screen.
-    var perRow = 3;
+    // Up to 4 buttons per row, so the labels stay readable on a 390 pt screen.
+    var perRow = 4;
     for (var row = 0; row * perRow < items.length; row++) {
       var part = items.slice(row * perRow, row * perRow + perRow), rbw = bw;
       var total = part.length * rbw + (part.length - 1) * gap;

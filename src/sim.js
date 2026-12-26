@@ -24,6 +24,8 @@
     'speed.cap': 24,                    // m/s, variant A (fixed)
     'speed.cap_start': 20,              // m/s, variant B
     'speed.cap_rise': 0.25,             // m/s per s, variant B
+    'speed.warmup_rise': 0,             // extra m/s per s for the first warmup_time s (02, 26 Dec: 0.25 to try; 0 = playtest-1)
+    'speed.warmup_time': 15,            // s
     'speed.cap_ceiling': null,          // m/s, variant B; null (or 0) = no ceiling (02, 19 Dec)
     'speed.start': 20,                  // m/s (14 in 02's table v0; raised after Can's feel note 19 Dec)
     'speed.accel_straight': 6,          // m/s^2 while not sliding
@@ -59,10 +61,13 @@
     'cam.ahead_s': 0.8,                 // fairness: always show at least this many seconds of travel ahead
     // Chase camera (Can, 25 Dec: car always points up, the ground turns). Provisional keys for 02.
     'cam.chase_lock': 'travel',         // 'travel' = smoothed direction of travel (no spin in a drift) | 'body'
-    'cam.chase_smooth': 0.25,           // s, time constant of the view's rotation
+    'cam.chase_tau': 0.20,              // s, time constant of the view's rotation (02 spec 26 Dec)
     'cam.chase_max_rate': 180,          // deg/s the view may rotate at most (motion comfort)
-    'cam.chase_zoom': 1.1,              // zoom at the run start (zooms out with speed, like follow)
-    'cam.chase_car_y': 0.70             // where the car sits, from the top of the view (0.7 = lower part, more road ahead)
+    'cam.chase_hw_min': 17,             // m; half the view width = max(hw_min, hw_per_ms x speed + hw_add) (02 spec)
+    'cam.chase_hw_per_ms': 0.6,
+    'cam.chase_hw_add': 2,
+    'cam.chase_blend': 0.3,             // s, blend from the whole-arena view into chase at the run start
+    'cam.chase_car_y': 0.55             // where the car sits, from the top of the view (0.5 = centre)
   };
 
   // Slider panel metadata: [key, min, max, step]
@@ -71,6 +76,8 @@
     ['speed.cap', 16, 34, 0.5],
     ['speed.cap_start', 12, 28, 0.5],
     ['speed.cap_rise', 0, 1, 0.01],
+    ['speed.warmup_rise', 0, 1, 0.05],
+    ['speed.warmup_time', 0, 30, 1],
     ['speed.cap_ceiling', 0, 80, 0.5],   // 0 = no ceiling
     ['speed.start', 6, 22, 0.5],
     ['speed.accel_straight', 1, 14, 0.1],
@@ -96,10 +103,10 @@
     ['cam.min_visible', 0.5, 1, 0.05],
     ['cam.lead_frac', 0.2, 0.5, 0.05],
     ['cam.ahead_s', 0.6, 1.2, 0.05],
-    ['cam.chase_smooth', 0.05, 1, 0.05],
-    ['cam.chase_max_rate', 60, 720, 10],
-    ['cam.chase_zoom', 0.8, 1.6, 0.05],
-    ['cam.chase_car_y', 0.5, 0.85, 0.01],
+    ['cam.chase_tau', 0.1, 0.45, 0.01],
+    ['cam.chase_max_rate', 90, 360, 10],
+    ['cam.chase_hw_min', 10, 30, 0.5],
+    ['cam.chase_car_y', 0.45, 0.7, 0.01],
     ['drift.first_time', 0.1, 1.5, 0.05],
     ['drift.first_grip_min', 0.2, 1, 0.05],
     ['drift.first_grip_max', 0.2, 1, 0.05]
@@ -488,7 +495,7 @@
     var t = r.tick * DT;
     if (r.mode === 'endless') {
       var ceil = c['speed.cap_ceiling'];
-      r.cap = c['speed.cap_start'] + c['speed.cap_rise'] * t;
+      r.cap = c['speed.cap_start'] + c['speed.cap_rise'] * t + c['speed.warmup_rise'] * Math.min(t, c['speed.warmup_time']);
       if (ceil != null && ceil > 0) r.cap = Math.min(ceil, r.cap);
     }
     var sf = Math.min(1, Math.abs(r.slip) / (Math.max(1, c['drift.full_scrub_angle']) * Math.PI / 180));
