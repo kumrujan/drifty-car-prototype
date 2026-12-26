@@ -18,7 +18,15 @@ const neon = {
   img: 'data:image/png;base64,' + fs.readFileSync(path.join(neonDir, 'neon-v1@3x.png')).toString('base64'),
   frames: JSON.parse(fs.readFileSync(path.join(neonDir, 'neon-v1@3x.json'), 'utf8')).frames,
 };
-const spriteJs = 'window.DRIFTY_SPRITES = ' + JSON.stringify(sprites) + ';\nwindow.DRIFTY_NEON = ' + JSON.stringify(neon) + ';';
+// Art's Neon Night crash moment (crash-neon-v1, 26 Dec), from the asset drop with checksums.
+const crashDir = path.join(root, 'assets/crash-neon-v1');
+const crash = {
+  img: 'data:image/png;base64,' + fs.readFileSync(path.join(crashDir, 'crash-neon-v1@3x.png')).toString('base64'),
+  frames: JSON.parse(fs.readFileSync(path.join(crashDir, 'crash-neon-v1@3x.json'), 'utf8')).frames,
+  sfx: 'data:audio/mpeg;base64,' + fs.readFileSync(path.join(crashDir, 'sfx-crash-neon-v1.mp3')).toString('base64'),
+  sprites: JSON.parse(fs.readFileSync(path.join(crashDir, 'sfx-crash-neon-v1.json'), 'utf8')).sprites,
+};
+const spriteJs = 'window.DRIFTY_SPRITES = ' + JSON.stringify(sprites) + ';\nwindow.DRIFTY_NEON = ' + JSON.stringify(neon) + ';\nwindow.DRIFTY_CRASH = ' + JSON.stringify(crash) + ';';
 
 function page(o) {
   return shell

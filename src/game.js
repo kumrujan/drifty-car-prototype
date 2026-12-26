@@ -271,7 +271,7 @@
     run = Sim.createRun(cfg, newSeed());
     prev = snapshot(run);
     ghostSamples = [];
-    wheelPrev = null; flares = []; smoke = []; newBest = false;
+    wheelPrev = null; flares = []; smoke = []; newBest = false; crashFx = null;
     clearSkids();
     var now = performance.now();
     run.retryMs = lastEndWall ? Math.round(now - lastEndWall) : null;
@@ -332,14 +332,14 @@
       if (steps >= 8) acc = 0;
       if (run.over) {
         endRun();
-        if (run.endReason === 'crash') { state = 'crash'; crashWall = now; audio.crash(); vibrate(60); }
+        if (run.endReason === 'crash') { state = 'crash'; crashWall = now; startCrashFx(run, now); audio.crash(); vibrate(60); }
         else { state = 'result'; crashWall = now; audio.finish(); vibrate([30, 40, 30]); }
         lastEndWall = now;
       }
     } else if (state === 'crash') {
       if (now - crashWall > freezeMs()) { state = 'result'; }
     }
-    if (state === 'result' && !readyTinked && now - crashWall > retryLockMs()) { readyTinked = true; audio.tink(); }
+    if (state === 'result' && !readyTinked && now - crashWall > retryLockMs()) { readyTinked = true; if (neonCrash()) audio.sprite('crash_ready_neon'); else audio.tink(); }
     render(state === 'run' ? Math.min(1, acc / Sim.DT) : 1, now);
   }
   var readyTinked = false;
@@ -418,7 +418,7 @@
   var chaseZoom = (function () {
     var m = /[?&]chasezoom=(1\.25|1\.5|1)(?![0-9.])/.exec(location.search);
     if (m) { LS.set('drifty.chasezoom', m[1]); return +m[1]; }
-    var v = +LS.get('drifty.chasezoom'); return v === 1.25 || v === 1.5 ? v : 1;
+    var v = LS.get('drifty.chasezoom'); return v === '1' ? 1 : v === '1.5' ? 1.5 : 1.25;   // default 1.25 (Can's pick, 26 Dec 16:39)
   })();
   // Warm-up test (02, 26 Dec: "starts a bit slow"): the top speed rises 0.25 m/s per s faster for 15 s.
   var warmMode = (function () {
@@ -535,6 +535,7 @@
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (camMode !== 'fixed' && run && state !== 'ready') { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, W, H); }
     ctx.save();
+    var shk = crashShake(now); if (shk) ctx.translate(shk[0], shk[1]);
     applyCamera(alpha, run, now);
     if (camMode === 'chase_rotate' && run && state !== 'ready') {   // the outside area reaches past the arena box when turned
       ctx.fillStyle = C.outside; ctx.fillRect(L.box.x - W, L.box.y - H, L.box.w + 2 * W, L.box.h + 2 * H);
@@ -567,16 +568,21 @@
       var gi = Math.max(0, Math.floor(r.tick / 2) - 1) * 4;
       if (gi + 2 < best.g.length) drawCar(best.g[gi], best.g[gi + 1], best.g[gi + 2], true, 0);
     }
+    // Neon Night crash: scorch on the wall, then the violet world dim under the car (Art crash-neon-v1)
+    if (crashFx && neonCrash()) drawCrashUnder(now);
     // car
     if (r) {
       var x = r.x, y = r.y, h = r.heading;
       if (state === 'run' && prev) { x = prev.x + (r.x - prev.x) * alpha; y = prev.y + (r.y - prev.y) * alpha; h = prev.h + (r.heading - prev.h) * alpha; }
       drawCar(x, y, h, false, r.over ? 0 : r.nextDir, r.rawHeld && !r.ignoreTouch);
-      if (r.contact && (state === 'crash' || state === 'result')) drawImpact(r.contact[0], r.contact[1], now);
+      if (r.contact && (state === 'crash' || state === 'result')) {
+        if (crashFx && neonCrash()) drawCrashOver(now); else drawImpact(r.contact[0], r.contact[1], now);
+      }
     } else {
       drawCar(0, L.b * cfg['start.y_frac'], 0, false, 1, false);
     }
     ctx.restore();
+    if (crashFx && neonCrash()) drawCrashFlash(now);
     drawHud(now);
     buttons = [];
     if (state === 'ready') drawReady();
@@ -706,6 +712,77 @@
       ctx.closePath(); ctx.fill();
       ctx.restore();
     }
+  }
+
+  // ---------- Neon Night crash moment (04's crash-neon-v1, timeline in art-assets-crash-neon-v1.md §2) ----------
+  var CRASH = window.DRIFTY_CRASH || null, crashImg = null, crashFx = null;
+  if (CRASH) { crashImg = new Image(); crashImg.src = CRASH.img; }
+  var reduceMotion = (function () { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  function neonCrash() { return styleId === 'a' && !!CRASH; }
+  function startCrashFx(r, now) {
+    if (!r.contact) { crashFx = null; return; }
+    var cxm = r.contact[0], cym = r.contact[1];
+    // inward normal of the ellipse wall at the contact point (gradient of x²/a² + y²/b²)
+    var nx = -cxm / (L.a * L.a), ny = -cym / (L.b * L.b), nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    var base = Math.atan2(ny, nx), sparks = [];
+    for (var i = 0; i < 10; i++) sparks.push(base + (i / 9 - 0.5) * Math.PI);   // spread ±90° around the inward normal
+    crashFx = { t: now, x: cxm, y: cym, nx: nx, ny: ny, sparks: sparks };
+  }
+  function crashFrame(name, xm, ym, rot, alpha, scale) {
+    var f = CRASH && CRASH.frames[name];
+    if (!f || !crashImg || !crashImg.complete) return;
+    var k = L.ppm / 7.2 / 3 * (scale || 1), w = f.frame.w * k, h = f.frame.h * k;
+    ctx.save(); ctx.translate(sx(xm), sy(ym)); ctx.rotate(rot || 0);
+    if (alpha != null) ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.drawImage(crashImg, f.frame.x, f.frame.y, f.frame.w, f.frame.h, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  function upright() { return camMode === 'chase_rotate' && chase ? chase.th : 0; }   // keeps text level in the chase view
+  function crashShake(now) {
+    if (!crashFx || !neonCrash() || reduceMotion) return null;
+    var t = (now - crashFx.t) / 1000; if (t > 0.12) return null;
+    var a = 3 * (1 - t / 0.12);
+    return [Math.sin(t * 190) * a, Math.cos(t * 230) * a];
+  }
+  function drawCrashUnder(now) {
+    var t = now - crashFx.t;
+    // scorch on the wall band: x along the wall tangent, +y toward the arena centre; stays until retry
+    crashFrame('crash_scorch', crashFx.x, crashFx.y, Math.atan2(-crashFx.nx, crashFx.ny), 1);
+    // world dim #2A1A5E 0 -> 45% over 150 ms (the car, ring, sparks and HIT stay bright: drawn after this)
+    var d = 0.45 * Math.min(1, t / 150);
+    ctx.fillStyle = 'rgba(42,26,94,' + d.toFixed(3) + ')';
+    ctx.fillRect(L.box.x - W, L.box.y - H, L.box.w + 2 * W, L.box.h + 2 * H);
+  }
+  function drawCrashOver(now) {
+    var t = now - crashFx.t;
+    // shockwave: 6 frames x 50 ms (Reduce Motion: frames 2 and 4 only)
+    var fi = Math.floor(t / 50);
+    if (reduceMotion) fi = t < 150 ? 2 : (t < 300 ? 4 : 99);
+    if (fi < 6) crashFrame('crash_ring_' + fi, crashFx.x, crashFx.y, 0, 1);
+    // sparks: 10, 90 pt/s, fade to 0 by 420 ms, nose = direction of travel
+    if (t < 420) {
+      var dist = 90 / 7.2 * (t / 1000);
+      crashFx.sparks.forEach(function (a) {
+        crashFrame('crash_spark', crashFx.x + Math.cos(a) * dist, crashFx.y + Math.sin(a) * dist, a, 1 - t / 420);
+      });
+    }
+    // HIT sign: from 40 ms, 26 pt toward the centre, scale 1.2 -> 1.0 over 80 ms, then holds
+    if (t >= 40) {
+      var sc = t < 120 ? 1.2 - 0.2 * (t - 40) / 80 : 1, off = 26 / 7.2;
+      crashFrame('crash_hit_neon', crashFx.x + crashFx.nx * off, crashFx.y + crashFx.ny * off, upright(), 1, sc);
+    }
+  }
+  function drawCrashFlash(now) {
+    // one edge flash: a 46 pt screen-edge ring, #D9FFFF 55% -> 0 over 120 ms; never full-screen, never red
+    var t = now - crashFx.t; if (t > 120) return;
+    var a = 0.55 * (1 - t / 120) * (reduceMotion ? 0.5 : 1), e = 46;
+    function band(x0, y0, x1, y1, rx, ry, rw, rh) {
+      var g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, 'rgba(217,255,255,' + a.toFixed(3) + ')'); g.addColorStop(1, 'rgba(217,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(rx, ry, rw, rh);
+    }
+    band(0, 0, 0, e, 0, 0, W, e); band(0, H, 0, H - e, 0, H - e, W, e);
+    band(0, 0, e, 0, 0, 0, e, H); band(W, 0, W - e, 0, W - e, 0, e, H);
   }
 
   function drawImpact(x, y, now) {
@@ -873,7 +950,23 @@
       tyreGain = ac.createGain(); tyreGain.gain.value = 0;
       noiseSrc.connect(tyreFilter); tyreFilter.connect(tyreGain); tyreGain.connect(master); noiseSrc.start();
     }
-    function unlock() { try { if (!ac) init(); if (ac && ac.state === 'suspended') ac.resume(); } catch (e) {} }
+    // Art's crash sounds for Neon Night: one MP3 sound sprite (sfx-crash-neon-v1.json), decoded once.
+    var crashBuf = null;
+    function loadCrashSfx() {
+      if (!window.DRIFTY_CRASH || crashBuf) return;
+      try {
+        var b64 = window.DRIFTY_CRASH.sfx.split(',')[1], bin = atob(b64), u = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        ac.decodeAudioData(u.buffer, function (buf) { crashBuf = buf; }, function () {});
+      } catch (e) {}
+    }
+    function playSprite(name) {
+      var sp = window.DRIFTY_CRASH && window.DRIFTY_CRASH.sprites[name]; if (!sp || !crashBuf) return;
+      var src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.9;
+      src.buffer = crashBuf; src.connect(g); g.connect(master);
+      src.start(0, sp.start, sp.end - sp.start);
+    }
+    function unlock() { try { if (!ac) { init(); loadCrashSfx(); } if (ac && ac.state === 'suspended') ac.resume(); } catch (e) {} }
     function blip(freq, dur, type, vol, slideTo) {
       if (!ac || muted) return;
       var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
@@ -907,9 +1000,12 @@
       },
       crash: function () {
         if (!ac) return;
-        engGain.gain.setTargetAtTime(0, ac.currentTime, 0.03); tyreGain.gain.setTargetAtTime(0, ac.currentTime, 0.02); lfoGain.gain.value = 0;
+        // engine fades over 150 ms, tyre stops (Art crash-neon-v1)
+        engGain.gain.setTargetAtTime(0, ac.currentTime, 0.05); tyreGain.gain.setTargetAtTime(0, ac.currentTime, 0.01); lfoGain.gain.value = 0;
+        if (neonCrash() && crashBuf) { playSprite('crash_hit_neon'); return; }
         blip(160, 0.35, 'square', 0.5, 40); blip(90, 0.25, 'sawtooth', 0.4, 30);
       },
+      sprite: function (name) { if (ac && crashBuf) playSprite(name); else blip(1800, 0.12, 'sine', 0.12); },
       finish: function () {
         if (!ac) return;
         engGain.gain.setTargetAtTime(0, ac.currentTime, 0.1); tyreGain.gain.setTargetAtTime(0, ac.currentTime, 0.05);
