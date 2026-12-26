@@ -290,6 +290,7 @@
     s.variant = VARIANT;
     s.car = sprites[carVariant] ? carVariant : 'drawn';
     s.carId = carId;
+    s.carArt = styleId === 'a' && NEON ? 'neon-v1' : 'drawn';
     s.cam = camMode;
     s.style = styleId;
     s.grip = gripMode || cfg['drift.first_mode'];
@@ -363,7 +364,7 @@
     }
     wheelPrev = w;
     // Smoke (drawing only): thickens with the slide angle, capped so it never hides the car or the wall.
-    if (slipDeg > run.cfg['skid.min_angle'] + 4 && smoke.length < 60 && Math.random() < Math.min(0.9, slipDeg / 40)) {
+    if (slipDeg > run.cfg['skid.min_angle'] + 4 && smoke.length < (styleId === 'a' ? 24 : 60) && Math.random() < Math.min(0.9, slipDeg / 40)) {
       var side2 = Math.random() < 0.5 ? 0 : 2;
       smoke.push({ x: w[side2], y: w[side2 + 1], vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 1.2,
                    r0: 0.5 + slipDeg / 90, t: performance.now(), life: 600 + Math.random() * 300, a: Math.min(0.32, 0.1 + slipDeg / 160) });
@@ -541,6 +542,9 @@
       var p = smoke[si], age = (now - p.t) / p.life;
       if (age > 1) { smoke.splice(si, 1); continue; }
       var px = p.x + p.vx * age, py = p.y + p.vy * age;
+      if (styleId === 'a' && NEON && neonImg && neonImg.complete) {      // Art: scale 0.33 -> 0.83, alpha 0.6 -> 0
+        if (neonFrame('smoke_puff', px, py, 0, 0.6 * (1 - age), 0.33 + 0.5 * age)) continue;
+      }
       ctx.fillStyle = 'rgba(' + SMOKE + ',' + (p.a * (1 - age)).toFixed(3) + ')';
       ctx.beginPath(); ctx.arc(sx(px), sy(py), (p.r0 + age * 1.6) * L.ppm, 0, Math.PI * 2); ctx.fill();
     }
@@ -606,8 +610,29 @@
   function carProfile() { return CAR_PROFILES[carId] || CAR_PROFILES.ume; }
   function skidRgb() { return styleId === 'a' ? carProfile().skidA : C.skid; }
 
+  // Neon Night cars: Art's neon-v1 atlas (5 approved cars, nose +x, @3x = 1/3 pt per px at 7.2 pt/m).
+  var NEON = window.DRIFTY_NEON || null, neonImg = null;
+  if (NEON) { neonImg = new Image(); neonImg.src = NEON.img; }
+  function neonFrame(name, x, y, h, alpha, scale) {
+    var f = NEON && NEON.frames[name];
+    if (!f || !neonImg || !neonImg.complete) return false;
+    var k = L.ppm / 7.2 / 3 * (scale || 1), w = f.frame.w * k, hh = f.frame.h * k;
+    ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(h - Math.PI / 2);
+    if (alpha != null) ctx.globalAlpha = alpha;
+    ctx.drawImage(neonImg, f.frame.x, f.frame.y, f.frame.w, f.frame.h, -w / 2, -hh / 2, w, hh);
+    ctx.restore();
+    return true;
+  }
+
   function drawCar(x, y, h, ghost, nextDir, holding) {
     var len = cfg['car.length'] * L.ppm, wid = cfg['car.width'] * L.ppm;
+    if (styleId === 'a' && NEON) {
+      if (ghost) { if (neonFrame('car_ghost_' + carId, x, y, h)) return; }
+      else {
+        neonFrame('car_shadow', x, y, h);
+        if (neonFrame('car_' + carId, x, y, h)) { drawChevron(x, y, h, len, wid, nextDir, holding); return; }
+      }
+    }
     if (!ghost && styleId !== 'e') { drawStyledCar(x, y, h); drawChevron(x, y, h, len, wid, nextDir, holding); return; }
     if (!ghost && sprites[carVariant]) {
       // true scale on any screen: the sprite is 7.2 pt per metre at its native size

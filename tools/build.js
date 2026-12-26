@@ -12,7 +12,13 @@ for (const f of fs.readdirSync(spriteDir)) {
   const m = /^(ume-v0-[a-z]+)@3x\.png$/.exec(f);
   if (m) sprites[m[1]] = 'data:image/png;base64,' + fs.readFileSync(path.join(spriteDir, f)).toString('base64');
 }
-const spriteJs = 'window.DRIFTY_SPRITES = ' + JSON.stringify(sprites) + ';';
+// Art's Neon Night atlas (neon-v1, approved by Can 26 Dec), fetched from Art's asset drop with checksums.
+const neonDir = path.join(root, 'assets/neon-v1');
+const neon = {
+  img: 'data:image/png;base64,' + fs.readFileSync(path.join(neonDir, 'neon-v1@3x.png')).toString('base64'),
+  frames: JSON.parse(fs.readFileSync(path.join(neonDir, 'neon-v1@3x.json'), 'utf8')).frames,
+};
+const spriteJs = 'window.DRIFTY_SPRITES = ' + JSON.stringify(sprites) + ';\nwindow.DRIFTY_NEON = ' + JSON.stringify(neon) + ';';
 
 function page(o) {
   return shell
