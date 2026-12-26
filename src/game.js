@@ -414,15 +414,24 @@
   // ---------- camera test: fixed (default) or follow_zoom (02 §1, 23 Dec). Drawing only. ----------
   // First-drift grip test (Can, 24 Dec; 02 owns the values): ?grip=off|first|every, or the start-screen button.
   var gripMode = (function () {
-    var m = /[?&]grip=(off|first062|first|every)/.exec(location.search);
-    if (m) { LS.set('drifty.grip27', m[1]); return m[1]; }
+    var m = /[?&]grip=(off|first062|first|every|mid|soft1|soft2|soft3)(?![0-9a-z])/.exec(location.search);
+    if (m) { LS.set('drifty.grip27b', m[1]); return m[1]; }
     // Can's core feel (27 Dec 01:19): grip "All" is the /next/ default. New storage keys (…27) so a setting
     // saved before that decision (warm-up, easy, grip) can't carry over.
-    var v = LS.get('drifty.grip27'); return { off: 1, first: 1, first062: 1, every: 1 }[v] ? v : (BOOT.next ? 'every' : null);
+    // 01:26 update: no random grip. The default is 'mid' (every drift, fixed 0.675, no speed link) until Can
+    // picks one of the speed-linked soft curves. New key (…27b) so the 01:19 'every' default doesn't stick.
+    var v = LS.get('drifty.grip27b'); return { off: 1, first: 1, first062: 1, every: 1, mid: 1, soft1: 1, soft2: 1, soft3: 1 }[v] ? v : (BOOT.next ? 'mid' : null);
   })();
+  var GRIP_LABEL = { off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: Random', mid: 'Grip: Fixed', soft1: 'Grip: Soft 1', soft2: 'Grip: Soft 2', soft3: 'Grip: Soft 3' };
   function gripOverride() {
     if (!gripMode) return null;
     if (gripMode === 'first062') return { 'drift.first_mode': 'first', 'drift.first_grip_min': 0.62, 'drift.first_grip_max': 0.62 };
+    if (gripMode === 'mid') return { 'drift.first_mode': 'every', 'drift.first_grip_min': 0.675, 'drift.first_grip_max': 0.675 };
+    // Speed-linked soft starts (03's first candidates for 02 to retune; Can picks by feel). Grip eases back
+    // to normal over the time shown. 20 m/s = the start speed, 35 m/s = a long run.
+    if (gripMode === 'soft1') return { 'drift.first_mode': 'soft', 'drift.soft_grip_lo': 0.75, 'drift.soft_grip_hi': 0.55, 'drift.soft_time_lo': 0.5, 'drift.soft_time_hi': 0.5 };
+    if (gripMode === 'soft2') return { 'drift.first_mode': 'soft', 'drift.soft_grip_lo': 0.675, 'drift.soft_grip_hi': 0.675, 'drift.soft_time_lo': 0.3, 'drift.soft_time_hi': 0.6 };
+    if (gripMode === 'soft3') return { 'drift.first_mode': 'soft', 'drift.soft_grip_lo': 0.75, 'drift.soft_grip_hi': 0.5, 'drift.soft_time_lo': 0.35, 'drift.soft_time_hi': 0.6 };
     return { 'drift.first_mode': gripMode };
   }
   // Easy-start test (02, 26 Dec, Can's "easy part ~30 s"): top and minimum speed stay flat for 20 or 30 s.
@@ -449,15 +458,15 @@
   function blockKey() { return blockMode === 'oval' && blockSize === 0.85 ? 'oval85' : blockMode; }
   // Test switches that change the rules and aren't approved (bible 27 Dec 01:12: show clearly which are on).
   function testSwitches() {
-    var on = [], g = BOOT.next ? (gripMode !== 'every' ? gripMode || 'off' : null) : (gripMode && gripMode !== 'off' ? gripMode : null);
-    if (g) on.push({ off: 'Grip Normal', first: 'Grip 1st', first062: 'Grip 0.62', every: 'Grip All' }[g]);
+    var on = [], g = BOOT.next ? (gripMode !== 'mid' ? gripMode || 'off' : null) : (gripMode && gripMode !== 'off' ? gripMode : null);
+    if (g) on.push(GRIP_LABEL[g].replace('Grip: ', 'Grip '));
     if (blockKey() !== 'oval') on.push('Block ' + blockKey());
     if (warmMode === 'warm') on.push('Warm-up');
     if (easyMode) on.push('Easy ' + easyMode + ' s');
     return on;
   }
   function resetTests() {
-    gripMode = BOOT.next ? 'every' : 'off'; LS.set('drifty.grip27', gripMode);
+    gripMode = BOOT.next ? 'mid' : 'off'; LS.set('drifty.grip27b', gripMode);
     blockMode = 'oval'; LS.set('drifty.block2', 'oval'); blockSize = 1; LS.set('drifty.blocksize27', '1');
     warmMode = 'normal'; LS.set('drifty.start27', 'normal');
     easyMode = 0; LS.set('drifty.easy27', 'off');
@@ -1011,7 +1020,9 @@
     items.push([{ fixed: 'Cam: Fixed', follow_zoom: 'Cam: Follow', chase_rotate: 'Cam: Chase' }[camMode], function () { camMode = { fixed: 'follow_zoom', follow_zoom: 'chase_rotate', chase_rotate: 'fixed' }[camMode]; LS.set('drifty.cam', camMode); cam = null; chase = null; }]);
     var gm = cfg ? cfg['drift.first_mode'] : 'off';
     var gl = gripMode || (gm === 'off' ? 'off' : gm);
-    items.push([{ off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: All' }[gl] || 'Grip: Normal', function () { gripMode = { off: 'first', first: 'first062', first062: 'every', every: 'off' }[gl] || 'first'; LS.set('drifty.grip27', gripMode); buildConfig(); }]);
+    // Cycle: the default (fixed) → the three soft candidates → normal grip. Random grip ('every', 'first') was
+    // turned down (Can, 01:26) and is left out of the cycle; ?grip= still reaches it.
+    items.push([GRIP_LABEL[gl] || 'Grip: Normal', function () { gripMode = { mid: 'soft1', soft1: 'soft2', soft2: 'soft3', soft3: 'off', off: 'mid' }[gl] || 'mid'; LS.set('drifty.grip27b', gripMode); buildConfig(); }]);
     if (camMode === 'chase_rotate') items.push([{ 1: 'Zoom: 1x', 1.25: 'Zoom: 1.25x', 1.5: 'Zoom: 1.5x' }[chaseZoom], function () { chaseZoom = { 1: 1.25, 1.25: 1.5, 1.5: 1 }[chaseZoom]; LS.set('drifty.chasezoom', String(chaseZoom)); }]);
     // Easy and Warm-up buttons removed (Can turned both down, 26 Dec); ?easy= and ?start=warm still work for 02,
     // and either one shows in the yellow test line above the buttons while it's on.

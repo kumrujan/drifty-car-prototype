@@ -56,6 +56,12 @@
     'drift.first_time': 0.5,            // s of low grip at the start of the drift
     'drift.first_grip_min': 0.55,       // grip multiplier range (1 = normal)
     'drift.first_grip_max': 0.8,
+    // 'soft' (Can, 27 Dec 01:26: "no random grip, but a grip softer in the beginning of the drift and normal
+    // afterwards, correlated to speed"): no randomness. At touch-down the car's speed sets the starting grip
+    // multiplier and how long it takes to ease back to 1 (linear), between speed_lo and speed_hi.
+    'drift.soft_speed_lo': 20, 'drift.soft_speed_hi': 35,      // m/s
+    'drift.soft_grip_lo': 0.675, 'drift.soft_grip_hi': 0.675,  // starting multiplier at speed_lo / speed_hi
+    'drift.soft_time_lo': 0.5, 'drift.soft_time_hi': 0.5,      // s to ease back to normal grip
     'skid.min_angle': 5,                // deg of slide before skid marks are drawn (visual only)
     // Camera test (02 game-design-tuning §1, 23 Dec). Drawing only: not replay-critical.
     'cam.mode': 'fixed',                // 'fixed' | 'follow_zoom' (the start-screen button overrides it per phone)
@@ -438,7 +444,7 @@
       clearance: Infinity,
       nearTime: 0, nearCounted: false, nearMisses: 0,
       rngState: (seed ^ 0x9E3779B9) >>> 0,         // mulberry32 state as a plain number (cloneRun copies it)
-      drifts: 0, firstLeft: 0, firstMul: 1,
+      drifts: 0, firstLeft: 0, firstMul: 1, softStart: 1, softTicks: 1,
       over: false, endReason: null, contact: null,
       inputs: [],    // [tick, code]: 1 = touch down, 0 = touch up, 2 = ignore the next touch (resume after pause)
       events: []     // [tick, name] for feedback (near misses etc.)
@@ -490,7 +496,12 @@
           // First-drift grip (off by default): one seeded draw per drift, so replays stay exact.
           var fm = c['drift.first_mode'];
           r.drifts++; r.firstLeft = 0;
-          if (fm === 'every' || (fm === 'first' && r.drifts === 1)) {
+          if (fm === 'soft') {
+            var u = Math.max(0, Math.min(1, (r.speed - c['drift.soft_speed_lo']) / Math.max(1e-6, c['drift.soft_speed_hi'] - c['drift.soft_speed_lo'])));
+            r.softStart = c['drift.soft_grip_lo'] + (c['drift.soft_grip_hi'] - c['drift.soft_grip_lo']) * u;
+            r.firstLeft = r.softTicks = Math.max(1, Math.round((c['drift.soft_time_lo'] + (c['drift.soft_time_hi'] - c['drift.soft_time_lo']) * u) * HZ));
+            r.firstMul = r.softStart;
+          } else if (fm === 'every' || (fm === 'first' && r.drifts === 1)) {
             var lo = c['drift.first_grip_min'], hi = Math.max(lo, c['drift.first_grip_max']);
             r.firstMul = lo + (hi - lo) * nextRand(r);
             r.firstLeft = Math.round(c['drift.first_time'] * HZ);
@@ -520,7 +531,10 @@
     // The body turns; the direction of travel lags behind it. The gap is the slide.
     r.heading += (c['car.turn_rate_max'] * Math.PI / 180) * r.steer * DT;
     var tau = held ? c['car.grip_while_held'] : c['car.grip_recovery'] / 3;
-    if (held && r.firstLeft > 0) { tau = tau / Math.max(0.05, r.firstMul); r.firstLeft--; }
+    if (held && r.firstLeft > 0) {
+      if (c['drift.first_mode'] === 'soft') r.firstMul = r.softStart + (1 - r.softStart) * (1 - r.firstLeft / r.softTicks);   // eases back to 1
+      tau = tau / Math.max(0.05, r.firstMul); r.firstLeft--;
+    }
     var k = 1 - Math.exp(-DT / Math.max(0.005, tau));
     r.velAngle += wrapAngle(r.heading - r.velAngle) * k;
     r.slip = wrapAngle(r.heading - r.velAngle);
