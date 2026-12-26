@@ -3,6 +3,7 @@
 // Usage:
 //   node tools/squad.js [--runs 20] [--json reports/squad.json] [--prev reports/squad-prev.json]
 //   node tools/squad.js --shape shapes.json [--runs 100]     Daily check per band (02 §7.3 item 7)
+//   add --core for core feel v1 (near miss 1.5 m / 0.2 s, re-arm 2.0 m), --risk for the Risk-taker band (02 §8)
 // Bots supplement real players; they never replace playtests or store testers (02 §7.5).
 'use strict';
 const fs = require('fs');
@@ -18,7 +19,13 @@ const BANDS = [
   { name: 'Skilled',          n: 7,  share: 0.06, t: 0.82 },
   { name: 'Expert',           n: 5,  share: 0.02, t: 1.00 }
 ];
+// --risk (02, 26 Dec, risk and reward K1-K3): Skilled-level players who chase the wall on purpose.
+// Not part of the population forecast (share 0); reported as its own band.
+const RISK_BAND = { name: 'Risk-taker', n: 6, share: 0, t: 1.00, risk: true };
+if (process.argv.includes('--risk')) BANDS.push(RISK_BAND);
 const lerp = (a, b, t) => a + (b - a) * t;
+// --core: core feel v1 (02, locked 25 Dec) on top of playtest-1: near miss 1.5 m / 0.2 s, re-arm 2.0 m.
+const CORE = process.argv.includes('--core') ? { 'nearmiss.gap': 1.5, 'nearmiss.min_time': 0.2, 'nearmiss.rearm_m': 2.0 } : {};
 
 // Spread inside a band by varying release_bias and hold_habit (02 §7.2).
 function makeProfiles() {
@@ -32,7 +39,8 @@ function makeProfiles() {
         timing_noise_ms: lerp(180, 25, band.t),
         lookahead_s: lerp(0.3, 1.7, band.t),
         release_bias: lerp(-0.15, 0.15, u),                 // s
-        risk_margin_m: lerp(8, 2.5, band.t),
+        risk_margin_m: band.risk ? lerp(0.4, 1.2, u) : lerp(8, 2.5, band.t),
+        seek: band.risk ? 1 : 0,                            // risk-takers score a pass inside 1.5 m
         hold_habit: (i * 0.37) % 1,                         // 0 = taps … 1 = loops, spread
         panic_rate: lerp(0.15, 0, band.t)
       });
@@ -43,12 +51,28 @@ function makeProfiles() {
 
 // Look ahead: hold or release for `horizon` ticks. Score = ticks survived, then room left,
 // with a penalty for getting closer to the wall than this player's comfort margin.
-function look(run, held, horizon, margin) {
+function look(run, held, horizon, margin, seek) {
   const r = Sim.cloneRun(run);
   let minClear = Infinity;
   for (let i = 0; i < horizon && !r.over; i++) { Sim.step(r, held); if (r.clearance < minClear) minClear = r.clearance; }
   if (r.over && r.endReason === 'crash') return r.tick - run.tick;
+  if (seek) return horizon + Math.min(r.clearance, 4) * 0.2 - Math.max(0, margin - minClear) * 2 + (minClear < 1.5 && minClear > 0.4 ? 1.5 * seek : 0);
   return horizon + Math.min(r.clearance, 10) * 0.5 - Math.max(0, margin - minClear) * 2;
+}
+
+// Coins per run from the run's near-miss events (02 economy v1 §8: 1 x combo, 4 s window, max x5;
+// +2 per 100 m) and the K1 option (1 / 2 / 3 coins for passes within 1.5 / 1.0 / 0.5 m, x combo).
+function coinsOf(r, cfg) {
+  const near = r.events.filter(e => e[1] === 'near').map(e => e[0]);
+  const mins = r.events.filter(e => e[1] === 'nearmin').map(e => e[2]);
+  let v1 = 0, k1 = 0, combo = 0, last = -1e9;
+  near.forEach((t, i) => {
+    combo = t - last <= 4 * 60 ? Math.min(5, combo + 1) : 1; last = t;
+    const m = mins[i] != null ? mins[i] : 1.5;
+    v1 += combo; k1 += combo * (m < 0.5 ? 3 : m < 1.0 ? 2 : 1);
+  });
+  const mile = Math.floor(r.distance / 100) * 2;
+  return { v1: v1 + mile, k1: k1 + mile };
 }
 
 function squadRun(cfg, seed, p, arena, maxTicks) {
@@ -62,8 +86,8 @@ function squadRun(cfg, seed, p, arena, maxTicks) {
   const limit = maxTicks || 60 * 60 * 5;
   while (!run.over && run.tick < limit) {
     if (pending === null && run.tick % 3 === 0) {
-      const keep = look(run, held, horizon, p.risk_margin_m);
-      const flip = look(run, !held, horizon, p.risk_margin_m);
+      const keep = look(run, held, horizon, p.risk_margin_m, p.seek);
+      const flip = look(run, !held, horizon, p.risk_margin_m, p.seek);
       // Habits: loop-lovers hang on to a hold, tap-lovers let go sooner; release_bias shifts releases.
       let bias = 0.5;
       if (held) bias += (p.hold_habit - 0.5) * 4 + p.release_bias * 20;
@@ -99,7 +123,10 @@ function summarize(list) {
   return { runs: list.length, median_m: Math.round(med(d)), p90_m: Math.round(pct(d, 0.9)), max_m: Math.round(d[d.length - 1] || 0),
     median_s: +med(t).toFixed(1), p90_s: +pct(t, 0.9).toFixed(1), max_s: +(t[t.length - 1] || 0).toFixed(1),
     near_per_run: +(list.reduce((s, x) => s + x.r.nearMisses, 0) / Math.max(1, list.length)).toFixed(2),
-    rewind_eligible: +(list.filter(x => x.r.tick / 60 >= 10).length / Math.max(1, list.length)).toFixed(3) };
+    rewind_eligible: +(list.filter(x => x.r.tick / 60 >= 10).length / Math.max(1, list.length)).toFixed(3),
+    coins_per_run: +(list.reduce((s, x) => s + coinsOf(x.r).v1, 0) / Math.max(1, list.length)).toFixed(1),
+    coins_k1_per_run: +(list.reduce((s, x) => s + coinsOf(x.r).k1, 0) / Math.max(1, list.length)).toFixed(1),
+    near_per_min: +(list.reduce((s, x) => s + x.r.nearMisses, 0) / Math.max(1e-9, list.reduce((s, x) => s + x.r.tick / 3600, 0))).toFixed(2) };
 }
 
 // Crash heatmap: where on the wall (angle around the centre, 12 sectors), how fast, how long in.
@@ -126,7 +153,7 @@ function runSquad(argv) {
   const runs = argv.includes('--runs') ? +argv[argv.indexOf('--runs') + 1] : 20;
   const out = argv.includes('--json') ? argv[argv.indexOf('--json') + 1] : null;
   const prevFile = argv.includes('--prev') ? argv[argv.indexOf('--prev') + 1] : null;
-  const cfg = Object.assign({}, BASE, { 'run.end_mode': 'endless' });
+  const cfg = Object.assign({}, BASE, { 'run.end_mode': 'endless' }, CORE);
   const profiles = makeProfiles();
   const t0 = Date.now();
   const all = runBand(cfg, profiles, runs);
@@ -172,7 +199,7 @@ function runSquad(argv) {
     report.change_watch = moved;
   }
   console.log(`Bot squad: ${profiles.length} profiles × ${runs} runs, config ${report.config}, ${report.seconds} s`);
-  BANDS.forEach(b => { const s = bands[b.name]; console.log(`  ${b.name.padEnd(17)} median ${s.median_m} m / ${s.median_s} s, p90 ${s.p90_m} m, max ${s.max_m} m (${s.max_s} s), near/run ${s.near_per_run}, rewind-eligible ${(s.rewind_eligible * 100).toFixed(0)}%`); });
+  BANDS.forEach(b => { const s = bands[b.name]; console.log(`  ${b.name.padEnd(17)} median ${s.median_m} m / ${s.median_s} s, p90 ${s.p90_m} m, max ${s.max_m} m (${s.max_s} s), near/run ${s.near_per_run} (${s.near_per_min}/min), coins/run ${s.coins_per_run} (K1 ${s.coins_k1_per_run}), rewind-eligible ${(s.rewind_eligible * 100).toFixed(0)}%`); });
   console.log(`  Population (by band share): p50 ${report.population.p50_m} m, top 10% ${report.population.top10_m} m, top 1% ${report.population.top1_m} m`);
   console.log(`  Reach with best of ${runs} runs: Street ${(reach.Street * 100).toFixed(0)}%, Pro ${(reach.Pro * 100).toFixed(0)}%, Legend ${(reach.Legend * 100).toFixed(1)}% (02 targets ~50 / ~15 / ~2%)`);
   console.log(`  Exploits: hold-forever ${ex.hold_forever_s} s, tap-spam ${ex.tap_spam_m} m → ${report.exploit_ok ? 'OK' : 'CHECK'}`);
@@ -186,7 +213,7 @@ function runShapes(argv) {
   const runs = argv.includes('--runs') ? +argv[argv.indexOf('--runs') + 1] : 10;
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
   const entries = Array.isArray(data) ? data : data.days;
-  const cfg = Object.assign({}, BASE, { 'run.end_mode': 'endless' });
+  const cfg = Object.assign({}, BASE, { 'run.end_mode': 'endless' }, CORE);
   const profiles = makeProfiles();
   const pick = ['Nervous beginner', 'Competent', 'Expert'];
   const medFor = arena => {

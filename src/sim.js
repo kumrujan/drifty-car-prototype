@@ -524,11 +524,16 @@
 
     // Near miss: inside the gap for long enough, without contact. Counted once per approach.
     if (cl.clear <= c['nearmiss.gap']) {
-      r.nearTime += DT;
+      r.nearTime += DT; r.nearMin = Math.min(r.nearMin == null ? Infinity : r.nearMin, cl.clear);
       if (!r.nearCounted && r.nearTime >= c['nearmiss.min_time']) {
         r.nearCounted = true; r.nearMisses++; r.events.push([r.tick, 'near']);
       }
-    } else { r.nearTime = 0; if (cl.clear > Math.max(c['nearmiss.gap'], c['nearmiss.rearm_m'])) r.nearCounted = false; }
+    } else {
+      // output only (not part of the rules): how close the counted pass came, for coin and squad reports
+      if (r.nearCounted && r.nearMin != null) r.events.push([r.tick, 'nearmin', +r.nearMin.toFixed(3)]);
+      r.nearMin = null;
+      r.nearTime = 0; if (cl.clear > Math.max(c['nearmiss.gap'], c['nearmiss.rearm_m'])) r.nearCounted = false;
+    }
 
     // Variant A: the clock. A crash on the final tick is still a crash (checked first).
     if (r.mode === 'timed60' && r.tick >= Math.round(c['run.duration'] * HZ)) {
