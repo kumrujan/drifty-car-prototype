@@ -424,7 +424,8 @@
     // picks one of the speed-linked soft curves. New key (…27b) so the 01:19 'every' default doesn't stick.
     var v = LS.get('drifty.grip27c'); return { off: 1, first: 1, first062: 1, every: 1, mid: 1, soft1: 1, soft2: 1, soft3: 1 }[v] ? v : (BOOT.next ? 'soft1' : null);
   })();
-  var SOFT1 = { 'drift.first_mode': 'soft', 'drift.soft_speed_lo': 15, 'drift.soft_speed_hi': 30, 'drift.soft_grip_lo': 0.70, 'drift.soft_grip_hi': 0.60, 'drift.soft_time_lo': 0.5, 'drift.soft_time_hi': 0.5 };
+  // Launch Soft 1 "Calm" (bible 07:54, corrected 10:30): 02's 07:55 retune, 0.675 at <= 20 m/s -> 0.55 at 35 m/s, 0.5 s.
+  var SOFT1 = { 'drift.first_mode': 'soft', 'drift.soft_speed_lo': 20, 'drift.soft_speed_hi': 35, 'drift.soft_grip_lo': 0.675, 'drift.soft_grip_hi': 0.55, 'drift.soft_time_lo': 0.5, 'drift.soft_time_hi': 0.5 };
   var GRIP_LABEL = { off: 'Grip: Normal', first: 'Grip: 1st', first062: 'Grip: 0.62', every: 'Grip: Random', mid: 'Grip: Fixed', soft1: 'Grip: Calm', soft2: 'Grip: Soft 2', soft3: 'Grip: Soft 3' };
   function gripOverride() {
     if (!gripMode) return null;
@@ -432,7 +433,7 @@
     if (gripMode === 'mid') return { 'drift.first_mode': 'every', 'drift.first_grip_min': 0.675, 'drift.first_grip_max': 0.675 };
     // Speed-linked soft starts (03's first candidates for 02 to retune; Can picks by feel). Grip eases back
     // to normal over the time shown. 20 m/s = the start speed, 35 m/s = a long run.
-    // soft1 "Calm" = Can's launch pick (bible 27 Dec 07:54): 0.70 → 0.60 between 15 and 30 m/s, 0.5 s.
+    // soft1 "Calm" = Can's launch pick (see SOFT1).
     // soft2 / soft3 = 02's 07:55 retune (from 0.675 / 0.5 s at ≤ 20 m/s), testing only.
     if (gripMode === 'soft1') return SOFT1;
     if (gripMode === 'soft2') return { 'drift.first_mode': 'soft', 'drift.soft_speed_lo': 20, 'drift.soft_speed_hi': 35, 'drift.soft_grip_lo': 0.675, 'drift.soft_grip_hi': 0.675, 'drift.soft_time_lo': 0.5, 'drift.soft_time_hi': 0.8 };
