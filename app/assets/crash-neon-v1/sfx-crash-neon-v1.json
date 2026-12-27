@@ -1,0 +1,17 @@
+{
+ "version": "sfx-crash-neon-v1",
+ "sampleRate": 44100,
+ "note": "Synthesised in code by 04 (no samples, no AI). Replaces crash_hit / crash_ready for style A only. MP3 decodes ~26 ms longer (encoder padding), inside the 120 ms gaps.",
+ "sprites": {
+  "crash_hit_neon": {
+   "start": 0.0,
+   "end": 0.5,
+   "group": "game"
+  },
+  "crash_ready_neon": {
+   "start": 0.62,
+   "end": 0.84,
+   "group": "game"
+  }
+ }
+}
